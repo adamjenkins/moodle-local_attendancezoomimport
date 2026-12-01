@@ -146,7 +146,7 @@ class alias_manager {
      *
      * @param int $aliasid
      * @param int $courseid
-     * @param array<int, string> $learners manageable learners by id
+     * @param array $learners manageable learners by id
      * @return \stdClass
      */
     public static function get_manageable(int $aliasid, int $courseid, array $learners): \stdClass {

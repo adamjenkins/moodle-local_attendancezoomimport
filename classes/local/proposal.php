@@ -66,10 +66,10 @@ class proposal {
      * Builds the proposal.
      *
      * @param array $participants parsed participant rows
-     * @param array<int, \stdClass> $learners eligible learners (session_target::learners())
-     * @param array<int, \stdClass> $others other course participants
-     * @param array<string, int> $aliases normalised alias => user id
-     * @param array<int, \stdClass> $log current log by user id
+     * @param array $learners eligible learners (session_target::learners())
+     * @param array $others other course participants
+     * @param array $aliases normalised alias => user id
+     * @param array $log current log by user id
      * @param int $statusid status to apply
      * @param int $minduration minimum minutes, 0 = off
      * @param array $ignore the course's ignore list (alias_manager::ignore_map())
@@ -134,7 +134,7 @@ class proposal {
      * Learners the "also mark the remaining learners" option would mark: eligible, markable, nothing recorded
      * at the time of the snapshot, and not among the learners being marked by this import.
      *
-     * @param array<int, \stdClass> $learners
+     * @param array $learners
      * @param int[] $marking learner ids this import marks
      * @return int[]
      */

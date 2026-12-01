@@ -357,7 +357,7 @@ class importer {
             }
 
             // Matched learners nobody asked to change: report what the import left as it was.
-            foreach ($proposal->learners as $uid => $entry) {
+            foreach (array_keys($proposal->learners) as $uid) {
                 if (isset($wanted[$uid]) || empty($learners[$uid]->markable)) {
                     continue;
                 }

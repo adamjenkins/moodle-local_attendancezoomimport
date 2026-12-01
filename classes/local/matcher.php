@@ -70,9 +70,9 @@ class matcher {
     /**
      * Constructor.
      *
-     * @param array<int, \stdClass> $learners eligible learners: id, firstname, lastname, email, optional alternatename
-     * @param array<int, \stdClass> $others other course participants (not eligible), same fields
-     * @param array<string, int> $aliases normalised alias => user id
+     * @param array $learners eligible learners: id, firstname, lastname, email, optional alternatename
+     * @param array $others other course participants (not eligible), same fields
+     * @param array $aliases normalised alias => user id
      * @param array $ignore ['names' => [normalised name => true], 'emails' => [email => true]]
      */
     public function __construct(array $learners, array $others = [], array $aliases = [], array $ignore = []) {

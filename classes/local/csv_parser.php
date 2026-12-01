@@ -259,7 +259,7 @@ class csv_parser {
      * @return array{0: int, 1: array}
      */
     protected function find_participant_header(array $records): array {
-        foreach ($records as $index => [$line, $cells]) {
+        foreach ($records as $index => [, $cells]) {
             if ($this->is_participant_header($cells)) {
                 return [$index, [
                     'name' => $this->column($cells, self::NAME_HEADINGS),
