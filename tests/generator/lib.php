@@ -58,6 +58,38 @@ class local_attendancezoomimport_generator extends component_generator_base {
     }
 
     /**
+     * Remembers a Zoom name for a learner of a course.
+     *
+     * @param array|stdClass $record courseid, name, userid
+     * @return int alias id
+     */
+    public function create_alias($record): int {
+        $record = (array)$record;
+        return \local_attendancezoomimport\local\alias_manager::remember(
+            (int)$record['courseid'],
+            (string)$record['name'],
+            (int)$record['userid']
+        );
+    }
+
+    /**
+     * Adds a Zoom name or email (when it contains "@") to a course's ignore list.
+     *
+     * @param array|stdClass $record courseid, value
+     * @return int ignore entry id
+     */
+    public function create_ignore($record): int {
+        $record = (array)$record;
+        $value = (string)$record['value'];
+        $isemail = strpos($value, '@') !== false;
+        return \local_attendancezoomimport\local\alias_manager::ignore(
+            (int)$record['courseid'],
+            $isemail ? '' : $value,
+            $isemail ? $value : ''
+        );
+    }
+
+    /**
      * Records an attendance status (test fixture only: written directly, as a teacher's earlier take would have).
      *
      * @param array|stdClass $record cmid or attendanceid, sessionid or date, userid, status (acronym) or statusid,

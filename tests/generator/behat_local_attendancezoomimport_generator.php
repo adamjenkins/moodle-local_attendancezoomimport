@@ -35,6 +35,18 @@ class behat_local_attendancezoomimport_generator extends behat_generator_base {
                 'required' => ['attendance', 'date'],
                 'switchids' => ['attendance' => 'cmid', 'group' => 'groupid'],
             ],
+            'remembered names' => [
+                'singular' => 'remembered name',
+                'datagenerator' => 'alias',
+                'required' => ['course', 'name', 'user'],
+                'switchids' => ['course' => 'courseid', 'user' => 'userid'],
+            ],
+            'ignored participants' => [
+                'singular' => 'ignored participant',
+                'datagenerator' => 'ignore',
+                'required' => ['course', 'value'],
+                'switchids' => ['course' => 'courseid'],
+            ],
             'attendance records' => [
                 'singular' => 'attendance record',
                 'datagenerator' => 'record',

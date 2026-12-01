@@ -60,6 +60,8 @@ Nothing is sent to any external service. A privacy provider covers every table.
 - Course reset keeps remembered names and the ignore list; it deletes the import history only when
   "Delete all attendance data" is ticked.
 - The meeting date is read in the importing user's timezone.
+- If applying fails for a reason other than the date confirmation (for example another update of the
+  same session is in progress), the review screen is shown again without the choices made on it.
 
 ## Licence
 

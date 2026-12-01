@@ -131,9 +131,10 @@ if (!$sessions) {
 } else {
     echo html_writer::tag('p', get_string('uploadintro', 'local_attendancezoomimport'));
     $form->display();
-    echo html_writer::tag('p', html_writer::link(
-        new moodle_url('/local/attendancezoomimport/aliases.php', ['id' => $cm->id]),
-        get_string('managealiases', 'local_attendancezoomimport')
-    ));
 }
+// Remembered names and the ignore list are managed even when the activity has no session yet.
+echo html_writer::tag('p', html_writer::link(
+    new moodle_url('/local/attendancezoomimport/aliases.php', ['id' => $cm->id]),
+    get_string('managealiases', 'local_attendancezoomimport')
+));
 echo $OUTPUT->footer();

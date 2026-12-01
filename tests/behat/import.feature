@@ -80,6 +80,24 @@ Feature: Import a Zoom participant report into an Attendance session
     And "//dt[normalize-space()='Remaining learners marked']/following-sibling::dd[1][normalize-space()='3']" "xpath_element" should exist
     And "//dt[normalize-space()='Existing records preserved']/following-sibling::dd[1][normalize-space()='1']" "xpath_element" should exist
 
+  @javascript @_file_upload
+  Scenario: Resolving an exception and updating attendance with the keyboard only
+    Given I am on the "Attendance1" "mod_attendance > View" page logged in as "host"
+    And I navigate to "Import Zoom attendance" in current page administration
+    And I upload "local/attendancezoomimport/tests/fixtures/zoom_synthetic.csv" file to "Zoom participant report (CSV)" filemanager
+    And I press "Read report"
+    # "press tab key in" clicks first: start from the Ana Smith row's line reference, which is not a control.
+    When I press tab key in "line 11" "text"
+    Then the focused element is "Ana Smith (ana1@example.com)" "checkbox"
+    And I press the space key
+    And the field "Ana Smith (ana1@example.com)" matches value "1"
+    And I press tab key in "Off unless you tick it, each time." "text"
+    And I press the tab key
+    And the focused element is "Update attendance" "button"
+    And I press the enter key
+    And I should see "Attendance updated for"
+    And "//dt[normalize-space()='Learners marked']/following-sibling::dd[1][normalize-space()='4']" "xpath_element" should exist
+
   Scenario: A learner cannot import
     Given I am on the "Attendance1" "mod_attendance > View" page logged in as "aroha"
     Then I should not see "Import Zoom attendance"
