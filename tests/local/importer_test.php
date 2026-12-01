@@ -510,12 +510,14 @@ final class importer_test extends \advanced_testcase {
      * The review and result templates render with every string resolved and CSV text escaped.
      */
     public function test_render_review(): void {
-        global $OUTPUT, $PAGE;
+        global $PAGE;
         $PAGE->set_url('/local/attendancezoomimport/review.php');
+        // A real renderer: after the per-test reset the global output can still be core's bootstrap_renderer.
+        $output = $PAGE->get_renderer('core');
         $run = $this->upload();
         $target = $this->target();
         $page = new \local_attendancezoomimport\output\review_page($target, $run, importer::effective_status($target, $run));
-        $html = $OUTPUT->render_from_template('local_attendancezoomimport/review', $page->export_for_template($OUTPUT));
+        $html = $output->render_from_template('local_attendancezoomimport/review', $page->export_for_template($output));
         $this->assertStringNotContainsString('[[', $html);
         $this->assertStringContainsString('01. Synthetic Test Class', $html);
         $this->assertStringContainsString('Unknown Person', $html);
@@ -523,7 +525,7 @@ final class importer_test extends \advanced_testcase {
         $this->assertStringContainsString('Learners who would get this status (5)', $html, 'Ana x2, Wiremu, Kiri, Nikau');
         $this->assertStringContainsString('possible match in the report', $html);
 
-        $html = $OUTPUT->render_from_template('local_attendancezoomimport/result', ['sessionlabel' => 'x',
+        $html = $output->render_from_template('local_attendancezoomimport/result', ['sessionlabel' => 'x',
             'counts' => [['label' => 'Learners marked', 'value' => 3]], 'takeurl' => '#', 'uploadurl' => '#']);
         $this->assertStringNotContainsString('[[', $html);
     }
@@ -532,14 +534,16 @@ final class importer_test extends \advanced_testcase {
      * CSV text is escaped on the review screen.
      */
     public function test_hostile_names_escaped(): void {
-        global $OUTPUT, $PAGE;
+        global $PAGE;
         $PAGE->set_url('/local/attendancezoomimport/review.php');
+        // A real renderer: after the per-test reset the global output can still be core's bootstrap_renderer.
+        $output = $PAGE->get_renderer('core');
         $content = "Name (original name),Email,Total duration (minutes)\n" .
             "\"<img src=x onerror=alert(1)>\",\"<b>x</b>@example.com\",5\n";
         $run = importer::get_run(importer::create_run($this->target(), 'zoom.csv', $content, 0, 0));
         $target = $this->target();
         $page = new \local_attendancezoomimport\output\review_page($target, $run, importer::effective_status($target, $run));
-        $html = $OUTPUT->render_from_template('local_attendancezoomimport/review', $page->export_for_template($OUTPUT));
+        $html = $output->render_from_template('local_attendancezoomimport/review', $page->export_for_template($output));
         $this->assertStringNotContainsString('<img src=x', $html);
         $this->assertStringContainsString('&lt;img src=x onerror=alert(1)&gt;', $html);
         $this->assertStringNotContainsString('<b>x</b>', $html);
