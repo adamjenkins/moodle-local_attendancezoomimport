@@ -48,7 +48,8 @@ $PAGE->set_secondary_active_tab('local_attendancezoomimport');
 // Learners of this activity the user may take attendance for: in separate groups without
 // moodle/site:accessallgroups, only the user's own groups (as mod/attendance/take.php).
 $groupids = [0];
-if (groups_get_activity_groupmode($cm) == SEPARATEGROUPS && !has_capability('moodle/site:accessallgroups', $context)) {
+$restricted = groups_get_activity_groupmode($cm) == SEPARATEGROUPS && !has_capability('moodle/site:accessallgroups', $context);
+if ($restricted) {
     $groupids = array_keys(groups_get_activity_allowed_groups($cm)) ?: [-1];
 }
 $learners = [];
@@ -64,7 +65,7 @@ foreach ($groupids as $groupid) {
 
 if ($delete) {
     require_sesskey();
-    alias_manager::get_manageable($delete, (int)$course->id, $learners);
+    alias_manager::get_manageable($delete, (int)$course->id, $restricted ? $learners : null);
     alias_manager::delete((int)$course->id, $delete);
     redirect($url, get_string('aliasdeleted', 'local_attendancezoomimport'), null, \core\output\notification::NOTIFY_SUCCESS);
 }
@@ -75,7 +76,14 @@ if ($unignore) {
 }
 
 if ($edit) {
-    $alias = alias_manager::get_manageable($edit, (int)$course->id, $learners);
+    $alias = alias_manager::get_manageable($edit, (int)$course->id, $restricted ? $learners : null);
+    if (!isset($learners[(int)$alias->userid])) {
+        // Keep the current owner selectable even when no longer listed (temporary or unenrolled user).
+        $owner = core_user::get_user((int)$alias->userid);
+        if ($owner) {
+            $learners[(int)$owner->id] = s(fullname($owner));
+        }
+    }
     $form = new alias_form(new moodle_url($url, ['edit' => $alias->id]), ['alias' => $alias->alias, 'learners' => $learners]);
     $form->set_data(['id' => $cm->id, 'edit' => $alias->id, 'userid' => $alias->userid]);
     if ($form->is_cancelled()) {
@@ -109,7 +117,9 @@ $records = $DB->get_records_sql("SELECT a.id, a.alias, a.timemodified, $userfiel
                               LEFT JOIN {user} c ON c.id = a.usercreated
                                   WHERE a.courseid = :courseid
                                ORDER BY a.alias", ['courseid' => $course->id]);
-$records = array_filter($records, fn($r) => isset($learners[(int)$r->userid]));
+if ($restricted) {
+    $records = array_filter($records, fn($r) => isset($learners[(int)$r->userid]));
+}
 
 if (!$records) {
     echo $OUTPUT->notification(get_string('noaliases', 'local_attendancezoomimport'), \core\output\notification::NOTIFY_INFO);

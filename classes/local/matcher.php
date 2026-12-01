@@ -64,6 +64,8 @@ class matcher {
     protected array $othername = [];
     /** @var array<string, int> alias user ids by normalised alias */
     protected array $aliases;
+    /** @var array|null suggestion index, see suggestion_index() */
+    protected ?array $suggestionindex = null;
     /** @var array{names: array<string, bool>, emails: array<string, bool>} the course's ignore list */
     protected array $ignore;
 
@@ -189,47 +191,52 @@ class matcher {
         $byfolded = self::lookup($this->byfolded, $foldedkeys);
         $otheremail = $email === '' ? [] : ($this->otheremail[$email] ?? []);
 
-        // The course's ignore list: an ignored email always wins; an ignored name yields only to a learner's own email.
-        $ignored = ['status' => self::IGNORED, 'method' => null, 'userid' => null, 'candidates' => [], 'reason' => null,
-            'others' => []];
-        if ($email !== '' && isset($this->ignore['emails'][$email])) {
-            return $ignored;
+        // The course's ignore list hides only participants with no evidence of being an eligible learner.
+        // Otherwise a person decides: an ignore entry must never silently drop a learner.
+        $learnerevidence = array_values(array_unique(array_merge($byemail, $byname, $byalias, $byfolded)));
+        $isignored = $email !== '' && isset($this->ignore['emails'][$email]);
+        foreach ($namekeys as $key) {
+            $isignored = $isignored || isset($this->ignore['names'][$key]);
         }
-        if (count($byemail) !== 1) {
-            foreach ($namekeys as $key) {
-                if (isset($this->ignore['names'][$key])) {
-                    return $ignored;
-                }
+        if ($isignored) {
+            if (!$learnerevidence) {
+                return ['status' => self::IGNORED, 'method' => null, 'userid' => null, 'candidates' => [],
+                    'reason' => null, 'others' => []];
             }
+            return self::review(self::REASON_CONFLICT, $learnerevidence);
         }
 
-        // Rule 1: email.
+        // Rule 1: email. Any other learner named by the row (name, alias, folded name, a second person) conflicts.
         if (count($byemail) > 1) {
             return self::review(self::REASON_AMBIGUOUS, $byemail);
         }
         if (count($byemail) === 1) {
             $userid = $byemail[0];
-            $namedothers = array_values(array_diff(array_unique(array_merge($byname, $byfolded)), [$userid]));
-            $nameduser = in_array($userid, $byname, true) || in_array($userid, $byfolded, true);
-            if ($namedothers && !$nameduser) {
-                // The email says one learner, the name another.
+            $namedothers = array_values(array_diff(array_unique(array_merge($byname, $byalias, $byfolded)), [$userid]));
+            if ($namedothers) {
                 return self::review(self::REASON_CONFLICT, array_merge([$userid], $namedothers));
             }
             return self::auto('email', $userid);
         }
 
         // The email belongs to someone in the course who is not an eligible learner: any name match conflicts.
-        if ($otheremail && ($byname || $byfolded || $byalias)) {
-            return self::review(self::REASON_CONFLICT, array_unique(array_merge($byname, $byalias, $byfolded)));
+        if ($otheremail && $learnerevidence) {
+            return self::review(self::REASON_CONFLICT, $learnerevidence);
         }
 
-        // Rule 2: exact name.
+        // Rule 2: exact name. Another learner with the same name without diacritics, or an alias of someone
+        // else, makes it ambiguous ("Mere Rawiri" with learners "Mere Rāwiri" and "Mere Rawiri").
         if (count($byname) > 1) {
             return self::review(self::REASON_AMBIGUOUS, $byname);
         }
         if (count($byname) === 1) {
-            if ($byalias && $byalias !== $byname) {
-                return self::review(self::REASON_CONFLICT, array_unique(array_merge($byname, $byalias)));
+            $aliasothers = array_values(array_diff($byalias, $byname));
+            if ($aliasothers) {
+                return self::review(self::REASON_CONFLICT, array_merge($byname, $aliasothers));
+            }
+            $foldedothers = array_values(array_diff($byfolded, $byname));
+            if ($foldedothers) {
+                return self::review(self::REASON_AMBIGUOUS, array_merge($byname, $foldedothers));
             }
             return self::auto('name', $byname[0]);
         }
@@ -239,10 +246,20 @@ class matcher {
             return self::review(self::REASON_AMBIGUOUS, $byalias);
         }
         if (count($byalias) === 1) {
-            if ($byfolded && !in_array($byalias[0], $byfolded, true)) {
+            $userid = $byalias[0];
+            if ($byfolded && !in_array($userid, $byfolded, true)) {
                 return self::review(self::REASON_CONFLICT, array_unique(array_merge($byalias, $byfolded)));
             }
-            return self::auto('alias', $byalias[0]);
+            // A one-word alias ("Sam") that is also another learner's first name is no longer unique.
+            foreach ($namekeys as $key) {
+                if (strpos($key, ' ') === false) {
+                    $firsts = array_diff($this->byfirstname[normaliser::folded($key)] ?? [], [$userid]);
+                    if ($firsts) {
+                        return self::review(self::REASON_AMBIGUOUS, array_merge([$userid], array_values($firsts)));
+                    }
+                }
+            }
+            return self::auto('alias', $userid);
         }
 
         // Rule 4: name without diacritics.
@@ -288,10 +305,7 @@ class matcher {
             foreach ($this->byreversed[$folded] ?? [] as $id) {
                 $found[$id] = $id;
             }
-            foreach ($this->byname as $key => $ids) {
-                // Byname keys are not folded; compare folded forms.
-                $learnerfolded = normaliser::folded($key);
-                $learnertokens = explode(' ', $learnerfolded);
+            foreach ($this->suggestion_index() as [$learnerfolded, $learnertokens, $ids]) {
                 $partial = count($tokens) >= 2 && count(array_intersect($tokens, $learnertokens)) >= 2;
                 $firstandlast = count($learnertokens) >= 2 && count($tokens) >= 2
                     && $tokens[0] === $learnertokens[0] && end($tokens) === end($learnertokens);
@@ -312,6 +326,21 @@ class matcher {
             }
         }
         return array_values($found);
+    }
+
+    /**
+     * Folded learner names with their tokens, computed once per matcher (the suggestion loop's hot path).
+     *
+     * @return array list of [folded name, tokens, learner ids]
+     */
+    protected function suggestion_index(): array {
+        if ($this->suggestionindex === null) {
+            $this->suggestionindex = [];
+            foreach ($this->byfolded as $folded => $ids) {
+                $this->suggestionindex[] = [(string)$folded, explode(' ', (string)$folded), $ids];
+            }
+        }
+        return $this->suggestionindex;
     }
 
     /**

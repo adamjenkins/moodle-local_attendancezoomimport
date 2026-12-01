@@ -69,7 +69,8 @@ class attendance_imported extends \core\event\base {
      * @return \moodle_url
      */
     public function get_url() {
-        return new \moodle_url('/local/attendancezoomimport/review.php', ['runid' => $this->objectid]);
+        // The review page is the importer's own; the Attendance page is open to everyone who can read the log.
+        return new \moodle_url('/mod/attendance/manage.php', ['id' => $this->contextinstanceid]);
     }
 
     /**

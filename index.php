@@ -78,7 +78,7 @@ if ($sessionid && isset($sessions[$sessionid])) {
     $default = array_key_last($sessions);
 }
 
-$maxkb = (int)(get_config('local_attendancezoomimport', 'maxfilesize') ?: 2048);
+$maxkb = max(1, (int)(get_config('local_attendancezoomimport', 'maxfilesize') ?: 2048));
 $maxbytes = min($maxkb * 1024, get_max_upload_file_size($CFG->maxbytes, $course->maxbytes));
 $form = new upload_form($url, ['sessions' => $sessions, 'maxbytes' => $maxbytes]);
 $form->set_data([
@@ -99,6 +99,8 @@ if ($data = $form->get_data()) {
         $target->require_access();
         $content = $form->get_file_content('zoomfile');
         $filename = $form->get_new_filename('zoomfile');
+        // Keep the raw upload no longer than needed (brief §7): the parsed rows are stored, not the file.
+        get_file_storage()->delete_area_files(context_user::instance($USER->id)->id, 'user', 'draft', (int)$data->zoomfile);
         if ($content === false || $content === '') {
             throw new moodle_exception('error:emptyfile', 'local_attendancezoomimport');
         }

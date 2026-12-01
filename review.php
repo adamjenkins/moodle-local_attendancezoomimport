@@ -121,7 +121,7 @@ if ($run->status === importer::STATUS_APPLIED) {
     $items = [];
     foreach (
         ['marked', 'markedabsent', 'overridden', 'already', 'preserved', 'changed', 'unmarkable', 'noteligible',
-            'resolvedrows', 'skippedrows', 'aliases', 'ignoredadded'] as $key
+            'resolvedrows', 'skippedrows', 'aliases', 'ignoredadded', 'ignorerefused', 'overridedenied'] as $key
     ) {
         if (
             !isset($counts[$key]) || (!$counts[$key] && !in_array(

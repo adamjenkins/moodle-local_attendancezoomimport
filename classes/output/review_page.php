@@ -77,11 +77,12 @@ class review_page implements \renderable, \templatable {
             'actionurl' => (new \moodle_url('/local/attendancezoomimport/review.php'))->out(false),
             'coursename' => format_string($target->course->fullname, true, ['context' => \context_course::instance(
                 $target->course->id
-            )]),
-            'activityname' => format_string($target->cm->name, true, ['context' => $context]),
+            ), 'escape' => false]),
+            'activityname' => format_string($target->cm->name, true, ['context' => $context, 'escape' => false]),
             'sessionlabel' => $target->session_label(),
             'groupname' => empty($target->session->groupid) ? get_string('commonsession', 'attendance') :
-                format_string(groups_get_group_name((int)$target->session->groupid), true, ['context' => $context]),
+                format_string(groups_get_group_name((int)$target->session->groupid), true, ['context' => $context,
+                    'escape' => false]),
             'meetingtopic' => (string)$run->meetingtopic,
             'meetingid' => (string)$run->meetingid,
             'meetingstart' => $run->meetingstart ? userdate(
@@ -177,6 +178,8 @@ class review_page implements \renderable, \templatable {
                     'email' => $email((int)$uid),
                     'current' => $current ? $target->status_label($current) : '',
                     'markable' => !empty($learners[$uid]->markable),
+                    'unmarkablereason' => !empty($learners[$uid]->unmarkablereason) ? get_string('unmarkable:' .
+                        $learners[$uid]->unmarkablereason, 'local_attendancezoomimport') : '',
                 ];
             }
             $item['hascandidates'] = !empty($item['candidates']);

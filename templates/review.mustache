@@ -150,7 +150,7 @@
                             {{#candidates}}
                             <div class="form-check">
                                 <input class="form-check-input" type="checkbox" name="pick[]" value="{{index}}_{{userid}}" id="local_attendancezoomimport-pick-{{index}}-{{userid}}" {{^markable}}disabled{{/markable}}>
-                                <label class="form-check-label" for="local_attendancezoomimport-pick-{{index}}-{{userid}}">{{name}}{{#email}} ({{email}}){{/email}}{{#current}} - {{#str}} currently, local_attendancezoomimport, {{current}} {{/str}}{{/current}}</label>
+                                <label class="form-check-label" for="local_attendancezoomimport-pick-{{index}}-{{userid}}">{{name}}{{#email}} ({{email}}){{/email}}{{#current}} - {{#str}} currently, local_attendancezoomimport, {{current}} {{/str}}{{/current}}{{^markable}} - {{unmarkablereason}}{{/markable}}</label>
                             </div>
                             {{/candidates}}
                             <label for="local_attendancezoomimport-other-{{index}}" class="form-label mt-1 mb-0">{{#hascandidates}}{{#str}} someoneelse, local_attendancezoomimport {{/str}}{{/hascandidates}}{{^hascandidates}}{{#str}} chooselearner, local_attendancezoomimport {{/str}}{{/hascandidates}}</label>
@@ -162,10 +162,12 @@
                                 <input class="form-check-input" type="checkbox" name="remember[]" value="{{index}}" id="local_attendancezoomimport-remember-{{index}}">
                                 <label class="form-check-label" for="local_attendancezoomimport-remember-{{index}}">{{#str}} rememberthismatch, local_attendancezoomimport {{/str}}</label>
                             </div>
+                            {{#unmatched}}
                             <div class="form-check">
                                 <input class="form-check-input" type="checkbox" name="ignore[]" value="{{index}}" id="local_attendancezoomimport-ignore-{{index}}">
                                 <label class="form-check-label" for="local_attendancezoomimport-ignore-{{index}}">{{#hasemail}}{{#str}} alwaysignoreemail, local_attendancezoomimport, {{zoomemail}} {{/str}}{{/hasemail}}{{^hasemail}}{{#str}} alwaysignorename, local_attendancezoomimport, {{zoomname}} {{/str}}{{/hasemail}}</label>
                             </div>
+                            {{/unmatched}}
                         </fieldset>
                     </td>
                 </tr>
@@ -311,7 +313,7 @@
         <div class="alert alert-warning">
             <p>{{datemessage}}</p>
             <div class="form-check">
-                <input class="form-check-input" type="checkbox" name="dateconfirmed" value="1" id="local_attendancezoomimport-dateconfirmed">
+                <input class="form-check-input" type="checkbox" name="dateconfirmed" value="1" id="local_attendancezoomimport-dateconfirmed" required>
                 <label class="form-check-label" for="local_attendancezoomimport-dateconfirmed">{{#str}} dateconfirm, local_attendancezoomimport {{/str}}</label>
             </div>
         </div>

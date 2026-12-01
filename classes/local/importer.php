@@ -67,10 +67,10 @@ class importer {
         int $minduration
     ): int {
         global $DB, $USER;
-        $maxrows = (int)(get_config('local_attendancezoomimport', 'maxrows') ?: 5000);
+        $maxrows = max(1, (int)(get_config('local_attendancezoomimport', 'maxrows') ?: 5000));
         $parsed = (new csv_parser($maxrows))->parse($content);
         $tz = \core_date::get_user_timezone_object();
-        $meetingstart = csv_parser::parse_date($parsed['meta']['start'], $tz, (int)$target->session->sessdate);
+        $meetingstart = csv_parser::parse_date($parsed['meta']['start'], $tz);
 
         $now = time();
         return (int)$DB->insert_record(self::RUN, (object)[
@@ -254,7 +254,7 @@ class importer {
 
         $counts = ['marked' => 0, 'overridden' => 0, 'already' => 0, 'preserved' => 0, 'changed' => 0,
             'unmarkable' => 0, 'noteligible' => 0, 'skippedrows' => 0, 'resolvedrows' => 0, 'aliases' => 0,
-            'markedabsent' => 0, 'ignoredadded' => 0];
+            'markedabsent' => 0, 'ignoredadded' => 0, 'ignorerefused' => 0, 'overridedenied' => 0];
         try {
             // A second submit (double click, another tab) must not apply the run twice.
             if ($DB->get_field(self::RUN, 'status', ['id' => $run->id]) !== self::STATUS_PREVIEW) {
@@ -276,10 +276,12 @@ class importer {
                 }
             }
             foreach (array_map('intval', $decisions['override'] ?? []) as $uid) {
-                if (isset($proposal->learners[$uid]) && $canoverride) {
-                    $wanted[$uid] = ['method' => $proposal->learners[$uid]['method'], 'override' => true];
-                } else {
+                if (!isset($proposal->learners[$uid])) {
                     $counts['noteligible']++;
+                } else if (!$canoverride) {
+                    $counts['overridedenied']++;
+                } else {
+                    $wanted[$uid] = ['method' => $proposal->learners[$uid]['method'], 'override' => true];
                 }
             }
             $resolvedrows = [];
@@ -386,7 +388,8 @@ class importer {
                         'studentid' => $uid,
                         'statusid' => $absentstatusid,
                         'statusset' => $statusset,
-                        'remarks' => '',
+                        // A remark-only row keeps its remark: save_log() overwrites remarks that differ.
+                        'remarks' => isset($log[$uid]) ? (string)$log[$uid]->remarks : '',
                         'sessionid' => (int)$target->session->id,
                         'timetaken' => $now,
                         'takenby' => $USER->id,
@@ -407,43 +410,53 @@ class importer {
             }
 
             $transaction = $DB->start_delegated_transaction();
-            if ($sesslog) {
-                $target->att->save_log($sesslog);
-            }
-            if ($changes) {
-                $DB->insert_records(self::CHANGE, $changes);
-            }
-            foreach (array_map('intval', $decisions['remember'] ?? []) as $rowindex) {
-                $uids = $resolvedrows[$rowindex] ?? [];
-                if (count($uids) === 1 && isset($learners[$uids[0]]) && isset($proposal->rows[$rowindex])) {
-                    alias_manager::remember((int)$target->course->id, (string)$proposal->rows[$rowindex]['name'], $uids[0]);
-                    $counts['aliases']++;
+            try {
+                if ($sesslog) {
+                    $target->att->save_log($sesslog);
                 }
-            }
-            $resolvedanywhere = array_keys($resolvedrows);
-            // Never put an eligible learner's own email on the ignore list: ignore that row by name instead.
-            $learneremails = [];
-            foreach ($learners as $learner) {
-                $learneremails[normaliser::email((string)($learner->email ?? ''))] = true;
-            }
-            foreach (array_map('intval', $decisions['ignore'] ?? []) as $rowindex) {
-                // Only an exception row the user did not also resolve to a learner.
-                if (in_array($rowindex, $proposal->exceptions, true) && !in_array($rowindex, $resolvedanywhere, true)) {
-                    $row = $proposal->rows[$rowindex];
-                    $email = isset($learneremails[normaliser::email((string)$row['email'])]) ? '' : (string)$row['email'];
-                    if (alias_manager::ignore((int)$target->course->id, (string)$row['name'], $email)) {
-                        $counts['ignoredadded']++;
+                if ($changes) {
+                    $DB->insert_records(self::CHANGE, $changes);
+                }
+                foreach (array_map('intval', $decisions['remember'] ?? []) as $rowindex) {
+                    $uids = $resolvedrows[$rowindex] ?? [];
+                    if (count($uids) === 1 && isset($learners[$uids[0]]) && isset($proposal->rows[$rowindex])) {
+                        // Never re-point an alias that belongs to a learner outside this session (another group).
+                        $existing = alias_manager::map((int)$target->course->id)[normaliser::name(
+                            (string)$proposal->rows[$rowindex]['name']
+                        )] ?? null;
+                        if ($existing !== null && !isset($learners[$existing])) {
+                            continue;
+                        }
+                        alias_manager::remember((int)$target->course->id, (string)$proposal->rows[$rowindex]['name'], $uids[0]);
+                        $counts['aliases']++;
                     }
                 }
-            }
-            $DB->update_record(self::RUN, (object)[
+                $resolvedanywhere = array_keys($resolvedrows);
+                // Never put a course participant on the ignore list: a row whose name or email matches anyone in the
+                // course, even loosely, is refused (an ignore entry must not later hide a learner).
+                $guard = new matcher($learners + $target->others());
+                foreach (array_map('intval', $decisions['ignore'] ?? []) as $rowindex) {
+                    // Only an exception row the user did not also resolve to a learner.
+                    if (in_array($rowindex, $proposal->exceptions, true) && !in_array($rowindex, $resolvedanywhere, true)) {
+                        $row = $proposal->rows[$rowindex];
+                        if ($guard->match($row)['status'] !== matcher::UNMATCHED) {
+                            $counts['ignorerefused']++;
+                        } else if (alias_manager::ignore((int)$target->course->id, (string)$row['name'], (string)$row['email'])) {
+                            $counts['ignoredadded']++;
+                        }
+                    }
+                }
+                $DB->update_record(self::RUN, (object)[
                 'id' => $run->id,
                 'status' => self::STATUS_APPLIED,
                 'counts' => json_encode($counts),
                 'participants' => null,
                 'timemodified' => time(),
-            ]);
-            $transaction->allow_commit();
+                ]);
+                $transaction->allow_commit();
+            } catch (\Throwable $e) {
+                $transaction->rollback($e);
+            }
         } finally {
             $lock->release();
         }

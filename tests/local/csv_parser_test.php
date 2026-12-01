@@ -89,6 +89,8 @@ final class csv_parser_test extends \basic_testcase {
             'error:noparticipants' => "Name (original name),Email,Total duration (minutes)\n",
             'error:toomanyrows' => "Name (original name),Total duration (minutes)\na,1\nb,2\nc,3\n",
             'error:notcsv' => "Name\0\0",
+            // An unbalanced quote swallows the following rows into one cell.
+            'error:malformed' => "Name (original name),Total duration (minutes),Guest\na,1,\"Yes\nb,2,No\n",
             ] as $code => $content
         ) {
             try {
@@ -133,10 +135,10 @@ final class csv_parser_test extends \basic_testcase {
         $this->assertSame($expected, csv_parser::parse_date('11/26/2026 02:41:34 PM', $tz));
         $this->assertSame($expected, csv_parser::parse_date('2026-11-26 14:41:34', $tz));
 
-        // 05/11/2026 can be 11 May or 5 November: the session day decides.
-        $session = (new \DateTimeImmutable('2026-11-05 14:00', $tz))->getTimestamp();
-        $parsed = csv_parser::parse_date('05/11/2026 02:00:00 PM', $tz, $session);
-        $this->assertSame('2026-11-05', (new \DateTimeImmutable('@' . $parsed))->setTimezone($tz)->format('Y-m-d'));
+        // 05/11/2026 can be 11 May or 5 November: ambiguous, so unreadable (the user must confirm the session).
+        $this->assertNull(csv_parser::parse_date('05/11/2026 02:00:00 PM', $tz));
+        // 13/11/2026 has only one reading.
+        $this->assertNotNull(csv_parser::parse_date('13/11/2026 02:00:00 PM', $tz));
 
         $this->assertNull(csv_parser::parse_date('', $tz));
         $this->assertNull(csv_parser::parse_date('next Thursday', $tz));

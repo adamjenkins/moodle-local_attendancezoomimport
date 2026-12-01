@@ -28,7 +28,8 @@ the meeting, after one review screen and one confirmation.
 - Optionally, per import and off by default, marks the learners who still have no status (listed
   first) with the activity's "set when unmarked" status, e.g. Absent.
 - Remembers confirmed Zoom names and an "always ignore" list per course; both are managed on the
-  "Remembered Zoom names" page.
+  "Remembered Zoom names" page. Only a participant who matches nobody in the course can be ignored,
+  and an ignore entry never hides a row that points at an eligible learner: that row goes to review.
 - Re-importing the same report changes nothing that is already recorded. A record changed by
   someone else after the review screen was shown is skipped, never overwritten.
 
@@ -53,9 +54,9 @@ Nothing is sent to any external service. A privacy provider covers every table.
 
 ## Known limits
 
-- Backup and restore: a local plugin cannot add to the Attendance activity's backup, so import
-  history, remembered names and the ignore list are not backed up. The attendance records
-  themselves are, by Attendance.
+- Backup, restore and course copy: version 0.1.0 does not add its data to course backups (core does
+  offer local plugins a backup hook; not implemented yet), so import history, remembered names and
+  the ignore list are not copied with a course. The attendance records themselves are, by Attendance.
 - Course reset keeps remembered names and the ignore list; it deletes the import history only when
   "Delete all attendance data" is ticked.
 - The meeting date is read in the importing user's timezone.

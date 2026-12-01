@@ -63,7 +63,21 @@ export const init = async() => {
 
     const placeholder = await getString('searchlearner', 'local_attendancezoomimport');
     const noselection = await getString('ignorerow', 'local_attendancezoomimport');
+    // Enhance each learner choice when first used: a long report can have many rows with long learner lists.
     root.querySelectorAll('select[data-learner-select]').forEach((select) => {
-        Autocomplete.enhance('#' + select.id, false, '', placeholder, false, true, noselection);
+        // Core re-points the select's label to the search input it creates (form-autocomplete.js), so keep the label
+        // to move keyboard focus there once the input exists.
+        const label = root.querySelector('label[for="' + select.id + '"]');
+        select.addEventListener('focus', () => {
+            Promise.resolve(Autocomplete.enhance('#' + select.id, false, '', placeholder, false, true, noselection))
+                .then(() => {
+                    const input = label ? document.getElementById(label.getAttribute('for')) : null;
+                    if (input && input !== select) {
+                        input.focus();
+                    }
+                    return null;
+                })
+                .catch(() => null);
+        }, {once: true});
     });
 };

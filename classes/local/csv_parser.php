@@ -88,6 +88,13 @@ class csv_parser {
                 // A repeated heading row (some exports repeat it per page).
                 continue;
             }
+            foreach ($cells as $cell) {
+                if (strpbrk($cell, "\r\n") !== false) {
+                    // Zoom never writes a line break inside a field: this is an unbalanced quote that swallowed
+                    // the following rows.
+                    throw new moodle_exception('error:malformed', 'local_attendancezoomimport', '', $line);
+                }
+            }
             $name = trim((string)($cells[$columns['name']] ?? ''));
             $email = $columns['email'] === null ? '' : trim((string)($cells[$columns['email']] ?? ''));
             $durationraw = trim((string)($cells[$columns['duration']] ?? ''));
@@ -315,16 +322,15 @@ class csv_parser {
     /**
      * Reads a Zoom date/time in a timezone.
      *
-     * Zoom writes the account's locale format, so several are tried. When both a month-first and a
-     * day-first reading succeed, the one on the session's calendar day wins, else month-first
-     * (Zoom's default).
+     * Zoom writes the account's locale format, so several are tried. A value that reads as two
+     * different days (05/11/2026: 5 November or 11 May) is ambiguous and returns null, so the user
+     * must confirm the session; it is never settled by picking the reading that suits the session.
      *
      * @param string $raw
      * @param \DateTimeZone $tz
-     * @param int|null $sessiondate session start timestamp, used to settle month/day ambiguity
-     * @return int|null timestamp, null when unreadable
+     * @return int|null timestamp, null when unreadable or ambiguous
      */
-    public static function parse_date(string $raw, \DateTimeZone $tz, ?int $sessiondate = null): ?int {
+    public static function parse_date(string $raw, \DateTimeZone $tz): ?int {
         $raw = trim(preg_replace('/\s+/u', ' ', $raw) ?? '');
         if ($raw === '') {
             return null;
@@ -352,14 +358,10 @@ class csv_parser {
         if (!$candidates) {
             return null;
         }
-        if ($sessiondate !== null && count($candidates) > 1) {
-            $sessionday = (new \DateTimeImmutable('@' . $sessiondate))->setTimezone($tz)->format('Y-m-d');
-            foreach ($candidates as $candidate) {
-                if ((new \DateTimeImmutable('@' . $candidate))->setTimezone($tz)->format('Y-m-d') === $sessionday) {
-                    return $candidate;
-                }
-            }
-        }
-        return $candidates[0];
+        $days = array_unique(array_map(
+            fn($t) => (new \DateTimeImmutable('@' . $t))->setTimezone($tz)->format('Y-m-d'),
+            $candidates
+        ));
+        return count($days) === 1 ? $candidates[0] : null;
     }
 }

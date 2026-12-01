@@ -136,7 +136,11 @@ class provider implements
         $context = $userlist->get_context();
         if ($context instanceof context_module) {
             $params = ['cmid' => $context->instanceid];
-            $userlist->add_from_sql('userid', 'SELECT userid FROM {' . importer::RUN . '} WHERE cmid = :cmid', $params);
+            $userlist->add_from_sql(
+                'userid',
+                'SELECT userid FROM {' . importer::RUN . '} WHERE cmid = :cmid AND userid > 0',
+                $params
+            );
             $userlist->add_from_sql('studentid', 'SELECT c.studentid FROM {' . importer::CHANGE . '} c
                 JOIN {' . importer::RUN . '} r ON r.id = c.runid WHERE r.cmid = :cmid', $params);
         } else if ($context instanceof context_course) {

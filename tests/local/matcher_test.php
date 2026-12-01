@@ -133,9 +133,35 @@ final class matcher_test extends \basic_testcase {
         // The course's ignore list: an ignored email wins, an ignored name yields to a learner's own email.
         $ignore = ['names' => [normaliser::name('Hemi Walker') => true], 'emails' => ['listener@example.com' => true]];
         $m = new matcher($this->learners(), [], [], $ignore);
-        $this->assertSame(matcher::IGNORED, $m->match(['name' => 'Aroha Ngata', 'email' => 'listener@example.com'])['status']);
-        $this->assertSame(matcher::IGNORED, $m->match(['name' => 'Hemi Walker', 'email' => ''])['status']);
-        $this->assertSame(matcher::AUTO, $m->match(['name' => 'Hemi Walker', 'email' => 'hemi.walker@example.com'])['status']);
+        // An ignore entry hides only participants with no learner evidence; otherwise a person decides (B1).
+        $this->assertSame(matcher::IGNORED, $m->match(['name' => 'Kaiako Listener', 'email' => 'listener@example.com'])['status']);
+        $r = $m->match(['name' => 'Aroha Ngata', 'email' => 'listener@example.com']);
+        $this->assertSame([matcher::REVIEW, matcher::REASON_CONFLICT, [1]], [$r['status'], $r['reason'], $r['candidates']]);
+        $r = $m->match(['name' => 'Hemi Walker', 'email' => '']);
+        $this->assertSame([matcher::REVIEW, matcher::REASON_CONFLICT, [2]], [$r['status'], $r['reason'], $r['candidates']]);
+        $r = $m->match(['name' => 'Hemi Walker', 'email' => 'hemi.walker@example.com']);
+        $this->assertSame([matcher::REVIEW, [2]], [$r['status'], $r['candidates']]);
+
+        // S-A: names that differ only by a macron go to review, never to the exact one.
+        $learners = $this->learners();
+        $learners[30] = (object)['id' => 30, 'firstname' => 'Mere', 'lastname' => 'Rawiri', 'email' => '', 'markable' => true];
+        $m = new matcher($learners);
+        $r = $m->match(['name' => 'Mere Rawiri', 'email' => '']);
+        $this->assertSame([matcher::REVIEW, matcher::REASON_AMBIGUOUS], [$r['status'], $r['reason']]);
+        $this->assertEqualsCanonicalizing([3, 30], $r['candidates']);
+
+        // S-B: an email of A with a name that is B's alias, or that also names B, is a conflict.
+        $r = $this->match('Koro', 'aroha.ngata@example.com', [normaliser::name('Koro') => 9]);
+        $this->assertSame([matcher::REVIEW, matcher::REASON_CONFLICT], [$r['status'], $r['reason']]);
+        $this->assertEqualsCanonicalizing([1, 9], $r['candidates']);
+        $r = $this->match('Aroha Ngata & Tui Rangi', 'aroha.ngata@example.com');
+        $this->assertSame(matcher::REVIEW, $r['status']);
+        $this->assertEqualsCanonicalizing([1, 9], $r['candidates']);
+
+        // S-C: a one-word alias that is also another learner's first name is no longer unique.
+        $r = $this->match('Tui', '', [normaliser::name('Tui') => 1]);
+        $this->assertSame([matcher::REVIEW, matcher::REASON_AMBIGUOUS], [$r['status'], $r['reason']]);
+        $this->assertEqualsCanonicalizing([1, 9], $r['candidates']);
 
         // Two people on one device: both are candidates for review.
         $r = $this->match('Hemi Walker & Tui Rangi');

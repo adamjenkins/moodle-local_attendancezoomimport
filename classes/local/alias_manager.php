@@ -146,13 +146,13 @@ class alias_manager {
      *
      * @param int $aliasid
      * @param int $courseid
-     * @param array $learners manageable learners by id
+     * @param array|null $learners manageable learners by id, null when every alias of the course is manageable
      * @return \stdClass
      */
-    public static function get_manageable(int $aliasid, int $courseid, array $learners): \stdClass {
+    public static function get_manageable(int $aliasid, int $courseid, ?array $learners): \stdClass {
         global $DB;
         $alias = $DB->get_record(self::TABLE, ['id' => $aliasid, 'courseid' => $courseid], '*', MUST_EXIST);
-        if (!isset($learners[(int)$alias->userid])) {
+        if ($learners !== null && !isset($learners[(int)$alias->userid])) {
             throw new \moodle_exception('error:notalearner', 'local_attendancezoomimport');
         }
         return $alias;

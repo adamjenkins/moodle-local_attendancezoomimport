@@ -310,7 +310,7 @@ final class importer_test extends \advanced_testcase {
 
         $run = $this->upload();
         $result = importer::apply($this->target(), $run, $this->defaults($run, ['override' => [$tui]]));
-        $this->assertSame(1, $result['noteligible']);
+        $this->assertSame(1, $result['overridedenied']);
         $this->assertSame('A', $this->log()[$tui]);
 
         unassign_capability('mod/attendance:changeattendances', $roleid, $context->id);
@@ -406,8 +406,33 @@ final class importer_test extends \advanced_testcase {
         $outsider = $gen->create_user();
         $gen->enrol_user($outsider->id, $this->course->id, 'teacher');
         $this->setUser($outsider);
-        $this->expectException(\moodle_exception::class);
-        $this->target()->require_access();
+        $this->assert_error('cannottakeforgroup', fn() => $this->target()->require_access());
+
+        // Common session in separate-groups mode: a teacher without access to all groups sees only their groups.
+        $common = $gen->get_plugin_generator('local_attendancezoomimport')->create_session(
+            ['cmid' => $this->cm->id, 'date' => '2026-11-26 18:00']
+        );
+        $gen->create_group_member(['groupid' => $group->id, 'userid' => $outsider->id]);
+        $target = new session_target(
+            get_coursemodule_from_id('attendance', $this->cm->id, 0, false, MUST_EXIST),
+            (int)$common->id
+        );
+        $this->assertSame([(int)$this->users['Aroha']->id], array_map('intval', array_keys($target->learners())));
+    }
+
+    /**
+     * Asserts that a call throws a moodle_exception with an error code.
+     *
+     * @param string $code
+     * @param callable $call
+     */
+    protected function assert_error(string $code, callable $call): void {
+        try {
+            $call();
+            $this->fail("Expected the error $code");
+        } catch (\moodle_exception $e) {
+            $this->assertSame($code, $e->errorcode);
+        }
     }
 
     /**
@@ -425,8 +450,7 @@ final class importer_test extends \advanced_testcase {
         $this->setUser($this->teacher);
         $other = $this->getDataGenerator()->create_module('attendance', ['course' => $this->course->id]);
         $othercm = get_coursemodule_from_instance('attendance', $other->id, 0, false, MUST_EXIST);
-        $this->expectException(\moodle_exception::class);
-        new session_target($othercm, (int)$this->session->id);
+        $this->assert_error('error:nosession', fn() => new session_target($othercm, (int)$this->session->id));
     }
 
     /**
@@ -453,8 +477,7 @@ final class importer_test extends \advanced_testcase {
         $this->assertSame(3, $result['marked']);
 
         $this->setUser($this->users['Aroha']);
-        $this->expectException(\moodle_exception::class);
-        importer::get_run((int)$run->id);
+        $this->assert_error('error:notyourrun', fn() => importer::get_run((int)$run->id));
     }
 
     /**
@@ -546,10 +569,78 @@ final class importer_test extends \advanced_testcase {
     public function test_ignore_never_a_learner_email(): void {
         global $DB;
         $run = $this->upload();
-        importer::apply($this->target(), $run, $this->defaults($run, ['ignore' => [$this->row($run, 'Kiri Tane')]]));
-        $entry = $DB->get_record(alias_manager::IGNORE_TABLE, ['courseid' => $this->course->id], '*', MUST_EXIST);
-        $this->assertSame('name', $entry->kind);
-        $this->assertSame('kiri tane', $entry->valuenorm);
+        $result = importer::apply($this->target(), $run, $this->defaults($run, [
+            'ignore' => [$this->row($run, 'Kiri Tane'), $this->row($run, 'Unknown Person')],
+        ]));
+        $this->assertSame(1, $result['ignorerefused'], 'a row naming a learner is never put on the ignore list');
+        $this->assertSame(1, $result['ignoredadded']);
+        $entries = $DB->get_records(alias_manager::IGNORE_TABLE, ['courseid' => $this->course->id]);
+        $this->assertSame(['unknown person'], array_values(array_column($entries, 'valuenorm')));
+    }
+
+    /**
+     * An ignore entry never hides an eligible learner, even one enrolled after the entry was made (B1).
+     */
+    public function test_ignore_never_hides_a_learner(): void {
+        alias_manager::ignore((int)$this->course->id, 'Rua Kenana', '');
+        $rua = $this->getDataGenerator()->create_user(['firstname' => 'Rua', 'lastname' => 'Kenana', 'email' => 'rua@example.com']);
+        $this->getDataGenerator()->enrol_user(
+            $rua->id,
+            $this->course->id,
+            'student',
+            'manual',
+            $this->session->sessdate - DAYSECS
+        );
+        $content = "Name (original name),Email,Total duration (minutes)\nRua Kenana,,60\n";
+        $run = importer::get_run(importer::create_run($this->target(), 'zoom.csv', $content, 0, 0));
+        $proposal = importer::proposal($this->target(), $run, $this->statuses['P']);
+        $this->assertSame([], $proposal->ignored);
+        $this->assertSame([0], $proposal->exceptions);
+        $this->assertSame([(int)$rua->id], $proposal->rows[0]['match']['candidates']);
+    }
+
+    /**
+     * "Mark the remaining learners" keeps the remark of a remark-only log row (S-D).
+     */
+    public function test_mark_remaining_keeps_remark(): void {
+        global $DB;
+        $nikau = (int)$this->users['Nikau']->id;
+        $DB->insert_record('attendance_log', (object)['sessionid' => $this->session->id, 'studentid' => $nikau,
+            'statusid' => 0, 'statusset' => '', 'timetaken' => time(), 'takenby' => $this->teacher->id,
+            'remarks' => 'Joined by phone']);
+        $run = $this->upload();
+        $result = importer::apply($this->target(), $run, $this->defaults($run, ['markabsent' => 1,
+            'absentstatusid' => $this->statuses['A']]));
+        $this->assertGreaterThan(0, $result['markedabsent']);
+        $row = $DB->get_record('attendance_log', ['sessionid' => $this->session->id, 'studentid' => $nikau], '*', MUST_EXIST);
+        $this->assertSame($this->statuses['A'], (int)$row->statusid);
+        $this->assertSame('Joined by phone', $row->remarks);
+    }
+
+    /**
+     * Module deletion, reset with "delete attendance data" and user deletion clean up this plugin's rows.
+     */
+    public function test_observers(): void {
+        global $DB;
+        $run = $this->upload();
+        importer::apply($this->target(), $run, $this->defaults($run));
+        alias_manager::remember((int)$this->course->id, 'Koro', (int)$this->users['Tui']->id);
+
+        delete_user($this->users['Tui']);
+        $this->assertSame(0, $DB->count_records(alias_manager::TABLE));
+
+        $this->assertSame(1, $DB->count_records(importer::RUN));
+        \core\event\course_reset_ended::create(['context' => \context_course::instance($this->course->id),
+            'courseid' => $this->course->id, 'other' => ['reset_options' => ['reset_attendance_log' => 0]]])->trigger();
+        $this->assertSame(1, $DB->count_records(importer::RUN), 'kept when attendance data is not reset');
+        \core\event\course_reset_ended::create(['context' => \context_course::instance($this->course->id),
+            'courseid' => $this->course->id, 'other' => ['reset_options' => ['reset_attendance_log' => 1]]])->trigger();
+        $this->assertSame(0, $DB->count_records(importer::RUN));
+        $this->assertSame(0, $DB->count_records(importer::CHANGE));
+
+        $run = $this->upload();
+        \core_courseformat\formatactions::cm($this->course->id)->delete((int)$this->cm->id);
+        $this->assertSame(0, $DB->count_records(importer::RUN, ['id' => $run->id]));
     }
 
     /**

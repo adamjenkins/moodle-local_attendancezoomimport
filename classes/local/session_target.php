@@ -270,8 +270,10 @@ class session_target {
                 global $DB;
                 $status = $DB->get_record('attendance_statuses', ['id' => $statusid, 'attendanceid' => $this->att->id]);
             }
-            $cache[$key] = $status ? format_string($status->description, true, ['context' => $this->context]) . ' (' .
-                format_string($status->acronym, true, ['context' => $this->context]) . ')' :
+            // Mustache escapes these labels, so format without escaping (no "&amp;amp;").
+            $options = ['context' => $this->context, 'escape' => false];
+            $cache[$key] = $status ? format_string($status->description, true, $options) . ' (' .
+                format_string($status->acronym, true, $options) . ')' :
                 get_string('unknownstatus', 'local_attendancezoomimport', $statusid);
         }
         return $cache[$key];
@@ -298,7 +300,7 @@ class session_target {
             $label .= ' (' . format_string(
                 groups_get_group_name((int)$this->session->groupid),
                 true,
-                ['context' => $this->context]
+                ['context' => $this->context, 'escape' => false]
             ) . ')';
         }
         return $label;

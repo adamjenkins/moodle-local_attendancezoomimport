@@ -44,7 +44,8 @@ class cleanup extends \core\task\scheduled_task {
         $now = time();
 
         $previewhours = (int)get_config('local_attendancezoomimport', 'previewhours');
-        $previewhours = $previewhours > 0 ? $previewhours : 24;
+        // Participant rows are personal data: hold them at most a week whatever the setting says.
+        $previewhours = $previewhours > 0 ? min($previewhours, 168) : 24;
         $DB->execute(
             'UPDATE {' . importer::RUN . '} SET status = ?, participants = NULL, timemodified = ?
                        WHERE status = ? AND timemodified < ?',
