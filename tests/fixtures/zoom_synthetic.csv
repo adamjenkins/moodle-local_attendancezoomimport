@@ -1,0 +1,14 @@
+﻿Topic,ID,Host,Duration (minutes),Start time,End time,Participants
+01. Synthetic Test Class,90000000001,Test Host (host@example.com),120,"26/11/2026 02:41:34 PM","26/11/2026 04:41:07 PM",40
+
+Name (original name),Email,Total duration (minutes),Guest
+Aroha Ngata,Aroha.Ngata@example.com,118,Yes
+Hemi Walker | Taiwhirinaki (Hemi Walker),,110,Yes
+mere rawiri,,45,Yes
+Mere Rāwiri (phone),,30,Yes
+Test Host,host@example.com,120,No
+Unknown Person,,15,Yes
+Ana Smith,,60,Yes
+Kiri Tane,wiremu.tane@example.com,95,Yes
+Tui Rangi,,100,Yes
+"Pene, Nikau",,88,Yes
