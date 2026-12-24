@@ -131,8 +131,8 @@ class alias_manager {
     }
 
     /**
-     * An ignore entry as the current user may see it: an email address is masked ("a***@example.org") unless the
-     * site lets the user see learners' email addresses in this context.
+     * An ignore entry as the current user may see it: an email address is masked (only its first
+     * letter and domain show) unless the site lets the user see learners' email addresses in this context.
      *
      * @param \stdClass $entry kind and value of an ignore list record
      * @param \context $context
