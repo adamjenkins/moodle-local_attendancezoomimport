@@ -32,6 +32,7 @@ $string['alwaysignoreemail'] = 'Always ignore {$a} in this course';
 $string['alwaysignorename'] = 'Always ignore the name "{$a}" in this course';
 $string['backtosession'] = 'Back to the session';
 $string['cancelimport'] = 'Cancel import';
+$string['choicescleared'] = 'The recorded attendance of these learners changed while you were reviewing, so your choices for them were cleared: {$a}. Check them again before you update attendance.';
 $string['chooselearner'] = 'Learner';
 $string['confirmdeletealias'] = 'Forget that the Zoom name "{$a}" belongs to this learner?';
 $string['confirmremoveignore'] = 'Stop ignoring "{$a}"? It will be matched against learners again in later imports.';

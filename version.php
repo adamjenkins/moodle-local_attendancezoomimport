@@ -25,10 +25,10 @@
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'local_attendancezoomimport';
-$plugin->version = 2026120100;
+$plugin->version = 2026122400;
 $plugin->requires = 2026042000;
 $plugin->supported = [502, 503];
-$plugin->maturity = MATURITY_ALPHA;
+$plugin->maturity = MATURITY_BETA;
 $plugin->release = '0.1.0';
 $plugin->dependencies = [
     'mod_attendance' => 2026042103,

@@ -131,6 +131,26 @@ class alias_manager {
     }
 
     /**
+     * An ignore entry as the current user may see it: an email address is masked ("a***@example.org") unless the
+     * site lets the user see learners' email addresses in this context.
+     *
+     * @param \stdClass $entry kind and value of an ignore list record
+     * @param \context $context
+     * @return string plain text
+     */
+    public static function display_value(\stdClass $entry, \context $context): string {
+        $value = (string)$entry->value;
+        // A Zoom name can itself be an email address.
+        if ($entry->kind !== 'email' && normaliser::email($value) === '') {
+            return $value;
+        }
+        if (in_array('email', \core_user\fields::get_identity_fields($context, false), true)) {
+            return $value;
+        }
+        return \core_text::substr($value, 0, 1) . '***' . \core_text::substr($value, (int)\core_text::strrpos($value, '@'));
+    }
+
+    /**
      * Removes an ignore entry of a course.
      *
      * @param int $courseid

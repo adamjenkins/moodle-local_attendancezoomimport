@@ -531,6 +531,150 @@ final class importer_test extends \advanced_testcase {
     }
 
     /**
+     * The review screen as shown after an apply that failed (a lock timeout, for example).
+     *
+     * @param \stdClass $run
+     * @param array $decisions what the form posted
+     * @return array [template data, \DOMXPath of the rendered page]
+     */
+    protected function review_again(\stdClass $run, array $decisions): array {
+        global $PAGE;
+        $PAGE->set_url('/local/attendancezoomimport/review.php');
+        $output = $PAGE->get_renderer('core');
+        $page = new \local_attendancezoomimport\output\review_page($this->target(), $run, $decisions['statusid'], $decisions);
+        $data = $page->export_for_template($output);
+        $document = new \DOMDocument();
+        libxml_use_internal_errors(true);
+        $document->loadHTML('<?xml encoding="utf-8"?>' .
+            $output->render_from_template('local_attendancezoomimport/review', $data));
+        libxml_clear_errors();
+        libxml_use_internal_errors(false);
+        return [$data, new \DOMXPath($document)];
+    }
+
+    /**
+     * Whether a tick box of the review screen, which must be there, is ticked.
+     *
+     * @param \DOMXPath $page
+     * @param string $id the end of its element id
+     * @return bool
+     */
+    protected function is_ticked(\DOMXPath $page, string $id): bool {
+        $boxes = $page->query("//input[@type='checkbox'][@id='local_attendancezoomimport-$id']");
+        $this->assertSame(1, $boxes->length, $id);
+        return $boxes->item(0)->hasAttribute('checked');
+    }
+
+    /**
+     * The value selected in a list of the review screen.
+     *
+     * @param \DOMXPath $page
+     * @param string $id the end of its element id
+     * @return int 0 when none is marked as selected
+     */
+    protected function selected(\DOMXPath $page, string $id): int {
+        $options = $page->query("//select[@id='local_attendancezoomimport-$id']/option[@selected]");
+        return $options->length ? (int)$options->item(0)->getAttribute('value') : 0;
+    }
+
+    /**
+     * An apply that fails shows the review screen again with the choices made on it.
+     */
+    public function test_failed_apply_keeps_choices(): void {
+        $run = $this->upload();
+        $ana = $this->row($run, 'Ana Smith');
+        $unknown = $this->row($run, 'Unknown Person');
+        $pene = $this->row($run, 'Pene, Nikau');
+        $id = fn(string $name): int => (int)$this->users[$name]->id;
+        [, $page] = $this->review_again($run, $this->defaults($run, [
+            'approve' => [$id('Aroha'), $id('Mere')],
+            'override' => [$id('Tui')],
+            'resolve' => [$ana => [$id('Ana2')], $pene => [$id('Wiremu')]],
+            'remember' => [$pene],
+            'ignore' => [$unknown],
+            'markabsent' => 1,
+            'absentstatusid' => $this->statuses['L'],
+        ]));
+
+        $this->assertFalse($this->is_ticked($page, 'approve-' . $id('Hemi')), 'unticked by the user');
+        $this->assertTrue($this->is_ticked($page, 'approve-' . $id('Aroha')));
+        $this->assertTrue($this->is_ticked($page, 'approve-' . $id('Mere')));
+        $this->assertTrue($this->is_ticked($page, 'override-' . $id('Tui')));
+        $this->assertTrue($this->is_ticked($page, "pick-$ana-" . $id('Ana2')));
+        $this->assertFalse($this->is_ticked($page, "pick-$ana-" . $id('Ana')));
+        $this->assertSame($id('Wiremu'), $this->selected($page, "other-$pene"));
+        $this->assertTrue($this->is_ticked($page, "remember-$pene"));
+        $this->assertFalse($this->is_ticked($page, "remember-$ana"));
+        $this->assertTrue($this->is_ticked($page, "ignore-$unknown"));
+        $this->assertTrue($this->is_ticked($page, 'markabsent'));
+        $this->assertSame($this->statuses['L'], $this->selected($page, 'absentstatus'));
+    }
+
+    /**
+     * A choice about a learner whose record changed since is dropped and named; the other choices stay.
+     */
+    public function test_failed_apply_clears_choices_about_changed_records(): void {
+        global $DB;
+        $run = $this->upload();
+        $id = fn(string $name): int => (int)$this->users[$name]->id;
+        $decisions = $this->defaults($run, ['approve' => [$id('Aroha'), $id('Hemi')], 'override' => [$id('Tui')]]);
+        // Someone else records Late for Aroha and changes Tui from Absent to Late.
+        $this->getDataGenerator()->get_plugin_generator('local_attendancezoomimport')->create_record(['cmid' => $this->cm->id,
+            'sessionid' => $this->session->id, 'userid' => $id('Aroha'), 'status' => 'L']);
+        $DB->set_field('attendance_log', 'statusid', $this->statuses['L'], ['sessionid' => $this->session->id,
+            'studentid' => $id('Tui')]);
+
+        [$data, $page] = $this->review_again($run, $decisions);
+        $this->assertFalse($this->is_ticked($page, 'approve-' . $id('Mere')), 'unticked by the user');
+        $this->assertTrue($this->is_ticked($page, 'approve-' . $id('Hemi')));
+        $this->assertFalse($this->is_ticked($page, 'override-' . $id('Tui')));
+        $this->assertFalse($this->is_ticked($page, 'override-' . $id('Aroha')));
+        $this->assertContains(
+            get_string('choicescleared', 'local_attendancezoomimport', 'Aroha Ngata, Tui Rangi'),
+            array_column($data['warnings'], 'text')
+        );
+        // The page now posts the statuses it shows.
+        $this->assertStringContainsString($id('Tui') . '_' . $this->statuses['L'], $data['snapshot']);
+    }
+
+    /**
+     * An ignored email address is shown in full only to someone who may see learners' email addresses.
+     */
+    public function test_ignored_email_masked(): void {
+        global $DB;
+        set_config('showuseridentity', 'email');
+        $context = \context_module::instance($this->cm->id);
+        $email = (object)['kind' => 'email', 'value' => 'listener@example.com'];
+        $name = (object)['kind' => 'name', 'value' => 'Koro (listening)'];
+        $emailasname = (object)['kind' => 'name', 'value' => 'phone@example.com'];
+        $this->assertSame('listener@example.com', alias_manager::display_value($email, $context));
+
+        $roleid = $DB->get_field('role', 'id', ['shortname' => 'editingteacher']);
+        assign_capability('moodle/site:viewuseridentity', CAP_PROHIBIT, $roleid, $context->id);
+        $this->assertSame('l***@example.com', alias_manager::display_value($email, $context));
+        $this->assertSame('p***@example.com', alias_manager::display_value($emailasname, $context));
+        $this->assertSame('Koro (listening)', alias_manager::display_value($name, $context));
+    }
+
+    /**
+     * The remembered names page manages only names of this course, and only of learners the user may see.
+     */
+    public function test_alias_limits(): void {
+        $courseid = (int)$this->course->id;
+        $aliasid = alias_manager::remember($courseid, 'Koro', (int)$this->users['Tui']->id);
+        $allowed = [(int)$this->users['Aroha']->id => 'Aroha Ngata'];
+        $this->assertSame('Koro', alias_manager::get_manageable($aliasid, $courseid, null)->alias);
+        $this->assert_error('error:notalearner', fn() => alias_manager::get_manageable($aliasid, $courseid, $allowed));
+
+        $other = $this->getDataGenerator()->create_course(['summary' => '']);
+        $ignoreid = alias_manager::ignore($courseid, 'Listener', '');
+        alias_manager::unignore((int)$other->id, $ignoreid);
+        $this->assertCount(1, alias_manager::ignore_map($courseid)['names'], 'another course cannot remove it');
+        $this->expectException(\dml_missing_record_exception::class);
+        alias_manager::get_manageable($aliasid, (int)$other->id, null);
+    }
+
+    /**
      * CSV text is escaped on the review screen.
      */
     public function test_hostile_names_escaped(): void {

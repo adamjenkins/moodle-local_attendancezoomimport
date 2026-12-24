@@ -27,6 +27,11 @@ the meeting, after one review screen and one confirmation.
   `mod/attendance:changeattendances`). Remarks are never changed.
 - Optionally, per import and off by default, marks the learners who still have no status (listed
   first) with the activity's "set when unmarked" status, e.g. Absent.
+- If an update cannot go ahead (for example, someone else is saving attendance for the same session), nothing is
+  changed and the review screen comes back with your choices still made. Only a choice about a learner whose
+  recorded status changed in the meantime is cleared, and the screen names that learner.
+- Sorts every table by its columns: click a heading, and again to reverse the order. On the review screen this keeps
+  the choices you have already made.
 - Remembers confirmed Zoom names and an "always ignore" list per course; both are managed on the
   "Remembered Zoom names" page. Only a participant who matches nobody in the course can be ignored,
   and an ignore entry never hides a row that points at an eligible learner: that row goes to review.
@@ -49,19 +54,20 @@ Participant names and emails from a report are stored only until the import is a
 cancelled (at most `previewhours`, 24 by default). The import history keeps who imported which
 report into which session and each attendance record written, without the report's names or emails.
 Remembered Zoom names keep the Zoom display name and the learner it belongs to, and the ignore list
-keeps the ignored name or email, until a teacher removes them or the course is deleted.
+keeps the ignored name or email, until a teacher removes them or the course is deleted. On the
+"Remembered Zoom names" page an ignored email address is shown in full only to people the site allows to see learners'
+email addresses ("Show user identity"); others see it masked, such as `a***@example.org`.
 Nothing is sent to any external service. A privacy provider covers every table.
 
 ## Known limits
 
-- Backup, restore and course copy: version 0.1.0 does not add its data to course backups (core does
-  offer local plugins a backup hook; not implemented yet), so import history, remembered names and
-  the ignore list are not copied with a course. The attendance records themselves are, by Attendance.
+- Backup, restore and course copy: remembered names and the ignore list are included only when the backup
+  includes users and does not anonymise them, and are restored only into a new course or when the restore overwrites
+  the course settings. A remembered name whose learner is not restored is left out, and an entry the course already
+  has is kept as it is. The import history is never included. The attendance records themselves are, by Attendance.
 - Course reset keeps remembered names and the ignore list; it deletes the import history only when
   "Delete all attendance data" is ticked.
 - The meeting date is read in the importing user's timezone.
-- If applying fails for a reason other than the date confirmation (for example another update of the
-  same session is in progress), the review screen is shown again without the choices made on it.
 
 ## Licence
 

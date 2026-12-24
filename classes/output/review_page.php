@@ -41,6 +41,10 @@ class review_page implements \renderable, \templatable {
     protected ?proposal $proposal;
     /** @var int|null */
     protected ?int $statusid;
+    /** @var array|null choices posted with an apply that failed, null on a first view */
+    protected ?array $decisions;
+    /** @var string[] names of learners whose choice was dropped because their recorded status changed, by user id */
+    protected array $cleared = [];
 
     /**
      * Constructor.
@@ -48,12 +52,70 @@ class review_page implements \renderable, \templatable {
      * @param session_target $target
      * @param stdClass $run
      * @param int|null $statusid status to apply, null when ambiguous
+     * @param array|null $decisions choices to show again after a failed apply, as given to importer::apply()
      */
-    public function __construct(session_target $target, stdClass $run, ?int $statusid) {
+    public function __construct(session_target $target, stdClass $run, ?int $statusid, ?array $decisions = null) {
         $this->target = $target;
         $this->run = $run;
         $this->statusid = $statusid;
         $this->proposal = $statusid ? importer::proposal($target, $run, $statusid) : null;
+        $this->decisions = $this->proposal ? $decisions : null;
+        if ($this->decisions !== null) {
+            $this->keep_valid_decisions();
+        }
+    }
+
+    /**
+     * Reduces the posted choices to those that still fit the proposal just rebuilt, and applies the ticks to it.
+     *
+     * The page shows (and posts next time) the statuses recorded now. A choice about a learner whose status is no
+     * longer the one the user saw is dropped, so that it cannot be applied to a record the user never looked at.
+     */
+    protected function keep_valid_decisions(): void {
+        $proposal = $this->proposal;
+        $learners = $this->target->learners();
+        $seen = array_map('intval', $this->decisions['snapshot'] ?? []);
+        $keep = function (int $uid) use ($proposal, $learners, $seen): bool {
+            if (!isset($learners[$uid])) {
+                return false;
+            }
+            if (isset($seen[$uid]) && $seen[$uid] === $proposal->snapshot[$uid]) {
+                return true;
+            }
+            $this->cleared[$uid] = fullname($learners[$uid]);
+            return false;
+        };
+
+        foreach (['approve', 'override'] as $key) {
+            $this->decisions[$key] = array_filter(array_map('intval', $this->decisions[$key] ?? []), $keep);
+        }
+        $resolve = [];
+        foreach ($this->decisions['resolve'] ?? [] as $index => $uids) {
+            $uids = array_filter(array_map('intval', (array)$uids), $keep);
+            if ($uids && in_array((int)$index, $proposal->exceptions, true)) {
+                $resolve[(int)$index] = array_values(array_unique($uids));
+            }
+        }
+        $this->decisions['resolve'] = $resolve;
+        foreach (['remember', 'ignore'] as $key) {
+            $this->decisions[$key] = array_map('intval', $this->decisions[$key] ?? []);
+        }
+
+        foreach ($proposal->learners as $uid => $entry) {
+            $proposal->learners[$uid]['selected'] = $entry['action'] === proposal::ACTION_MARK
+                && in_array((int)$uid, $this->decisions['approve'], true);
+        }
+    }
+
+    /**
+     * Whether an id is among the posted choices of one kind.
+     *
+     * @param string $key override, remember or ignore
+     * @param int $id
+     * @return bool
+     */
+    protected function chosen(string $key, int $id): bool {
+        return $this->decisions !== null && in_array($id, $this->decisions[$key], true);
     }
 
     /**
@@ -119,6 +181,14 @@ class review_page implements \renderable, \templatable {
             )];
         }
 
+        if ($this->cleared) {
+            $data['warnings'][] = ['text' => get_string(
+                'choicescleared',
+                'local_attendancezoomimport',
+                implode(', ', $this->cleared)
+            )];
+        }
+
         if (!$this->proposal) {
             $data['needstatus'] = true;
             return $data;
@@ -141,6 +211,8 @@ class review_page implements \renderable, \templatable {
                 'hasemail' => $row['email'] !== '',
                 'duration' => $row['duration'] === null ? '' : format_float((float)$row['duration'], -1),
                 'hasduration' => $row['duration'] !== null,
+                // Unformatted, for sorting in the browser.
+                'durationraw' => $row['duration'] === null ? -1 : (float)$row['duration'],
             ];
         };
 
@@ -165,13 +237,22 @@ class review_page implements \renderable, \templatable {
             $item = $rowdata($index);
             $item['reason'] = get_string('reason:' . ($match['reason'] ?? 'unmatched'), 'local_attendancezoomimport');
             $item['unmatched'] = $match['status'] === matcher::UNMATCHED;
+            $item['remembered'] = $this->chosen('remember', $index);
+            $item['ignorechosen'] = $this->chosen('ignore', $index);
+            // Learners chosen for this row before; those not among the candidates go into the "someone else" list.
+            $resolved = $this->decisions['resolve'][$index] ?? [];
             $item['candidates'] = [];
             foreach ($match['candidates'] as $uid) {
                 if (!isset($learners[$uid])) {
                     continue;
                 }
                 $current = $proposal->snapshot[$uid] ?? 0;
+                $picked = !empty($learners[$uid]->markable) && in_array((int)$uid, $resolved, true);
+                if ($picked) {
+                    $resolved = array_diff($resolved, [(int)$uid]);
+                }
                 $item['candidates'][] = [
+                    'picked' => $picked,
                     'index' => $index,
                     'userid' => (int)$uid,
                     'name' => $name((int)$uid),
@@ -183,7 +264,11 @@ class review_page implements \renderable, \templatable {
                 ];
             }
             $item['hascandidates'] = !empty($item['candidates']);
-            $item['choices'] = $choices;
+            $other = (int)reset($resolved);
+            $item['choices'] = $other ? array_map(
+                fn($choice) => $choice + ['chosen' => $choice['id'] === $other],
+                $choices
+            ) : $choices;
             $data['exceptions'][] = $item;
         }
         $data['hasexceptions'] = !empty($data['exceptions']);
@@ -202,6 +287,7 @@ class review_page implements \renderable, \templatable {
                 'current' => $entry['current'] ? $target->status_label((int)$entry['current']) :
                     get_string('notrecorded', 'local_attendancezoomimport'),
                 'selected' => $entry['selected'],
+                'overridden' => $this->chosen('override', (int)$uid),
                 'rows' => array_map($rowdata, $entry['rows']),
                 'multiplerows' => count($entry['rows']) > 1,
                 'durationflag' => $entry['duration'] ? get_string(
@@ -229,6 +315,12 @@ class review_page implements \renderable, \templatable {
 
         // The "Also mark the remaining learners" option: who it would mark if nothing above is changed.
         $absentid = $target->default_absent_status();
+        $postedabsent = (int)($this->decisions['absentstatusid'] ?? 0);
+        if ($postedabsent !== (int)$this->statusid && isset($target->statuses()[$postedabsent])) {
+            $absentid = $postedabsent;
+        }
+        $data['markabsent'] = !empty($this->decisions['markabsent']);
+        $data['dateconfirmed'] = !empty($this->decisions['dateconfirmed']);
         $data['absentstatuses'] = [];
         foreach ($target->statuses() as $status) {
             if ((int)$status->id === (int)$this->statusid) {
@@ -240,7 +332,8 @@ class review_page implements \renderable, \templatable {
         $data['hasabsentdefault'] = $absentid !== null && (int)$absentid !== (int)$this->statusid;
         $data['hasabsentstatuses'] = !empty($data['absentstatuses']);
         $remaining = [];
-        foreach ($proposal->remaining($learners, $proposal->default_marking()) as $uid) {
+        $marking = array_merge($proposal->default_marking(), ...array_values($this->decisions['resolve'] ?? []));
+        foreach ($proposal->remaining($learners, $marking) as $uid) {
             $notes = [];
             if (isset($proposal->learners[$uid]) && $proposal->learners[$uid]['duration']) {
                 $notes[] = get_string('remainingnote:flagged', 'local_attendancezoomimport');

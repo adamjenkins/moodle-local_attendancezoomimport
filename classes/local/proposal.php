@@ -269,7 +269,7 @@ class proposal {
                 default:
                     if ($entry['selected']) {
                         $counts['tomark']++;
-                    } else {
+                    } else if ($entry['duration'] !== null) {
                         $counts['flagged']++;
                     }
             }

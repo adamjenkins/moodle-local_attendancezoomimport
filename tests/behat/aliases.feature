@@ -49,3 +49,24 @@ Feature: Manage remembered Zoom names and the ignore list
     And I click on "Yes" "button" in the ".modal-dialog" "css_element"
     And I should see "The participant is no longer ignored."
     And I should see "No Zoom participants are ignored in this course."
+
+  Scenario: Sort the remembered names by clicking a column heading
+    Given the following "local_attendancezoomimport > remembered names" exist:
+      | course | name  | user |
+      | REO101 | Whaea | tui  |
+    And I am on the "Attendance1" "mod_attendance > View" page logged in as "host"
+    And I navigate to "Import Zoom attendance" in current page administration
+    And I follow "Remembered Zoom names"
+    And "Koro" "table_row" should appear before "Whaea" "table_row"
+    When I click on "Zoom name" "link" in the "table.generaltable" "css_element"
+    Then "Whaea" "table_row" should appear before "Koro" "table_row"
+
+  Scenario: An ignored email address is masked for someone who may not see learners' email addresses
+    Given the following "permission overrides" exist:
+      | capability                   | permission | role           | contextlevel | reference |
+      | moodle/site:viewuseridentity | Prevent    | editingteacher | Course       | REO101    |
+    And I am on the "Attendance1" "mod_attendance > View" page logged in as "host"
+    And I navigate to "Import Zoom attendance" in current page administration
+    When I follow "Remembered Zoom names"
+    Then I should not see "listener@example.com"
+    And I should see "l***@example.com"

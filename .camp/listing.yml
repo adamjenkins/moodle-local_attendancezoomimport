@@ -1,0 +1,20 @@
+# camp listing manifest — descriptive content for your plugin's page.
+# Edit freely and commit; camp ingests this file at each tagged release.
+# Schema: https://camp-registry.org/schema/listing.schema.json
+name: local_attendancezoomimport
+summary: 'Marks attendance from a Zoom participant report: upload the CSV into an Attendance session, check the matches on one review screen and confirm.'
+description: |
+  Upload the participant report of a Zoom meeting into an existing session of
+  the Attendance activity. Participants are matched to the session's learners by
+  email, by full name or by a Zoom name remembered from an earlier import;
+  anything uncertain is shown for the teacher to decide. Nothing is saved until
+  the review screen is confirmed.
+
+  Remembered names and ignored participants are kept for each course and can be
+  edited. The plugin works from the file you upload and does not connect to
+  Zoom. It needs the Attendance activity (mod_attendance).
+labels:
+  # Required disclosure labels — pick all that apply (RFC §4.7):
+  #   fully-free | freemium | paid-service | external-account
+  #   donation-supported | commercial-support-available
+  - fully-free

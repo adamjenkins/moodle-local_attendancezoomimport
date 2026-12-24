@@ -1,0 +1,20 @@
+{
+    "name": "adamjenkins/moodle-local_attendancezoomimport",
+    "description": "Imports a Zoom participant report into a session of the Attendance activity (mod_attendance, required), with one review screen before anything changes.",
+    "type": "moodle-local",
+    "license": "GPL-3.0-or-later",
+    "authors": [
+        {
+            "name": "Adam Jenkins",
+            "email": "adam@wisecat.net"
+        }
+    ],
+    "support": {
+        "issues": "https://github.com/adamjenkins/moodle-local_attendancezoomimport/issues",
+        "source": "https://github.com/adamjenkins/moodle-local_attendancezoomimport"
+    },
+    "require": {
+        "moodle/moodle": ">=5.2 <5.4",
+        "moodle/composer-installer": "^1.0"
+    }
+}

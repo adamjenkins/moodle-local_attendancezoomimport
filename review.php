@@ -51,6 +51,7 @@ $target = new session_target($cm, (int)$run->sessionid);
 $target->require_access();
 
 $error = null;
+$decisions = null;
 if ($action !== '' && $run->status === importer::STATUS_PREVIEW) {
     require_sesskey();
     if ($action === 'cancel') {
@@ -147,7 +148,12 @@ if ($run->status === importer::STATUS_APPLIED) {
     if ($error !== null) {
         echo $OUTPUT->notification($error, \core\output\notification::NOTIFY_ERROR);
     }
-    $page = new review_page($target, $run, importer::effective_status($target, $run));
+    $statusid = importer::effective_status($target, $run);
+    if ($decisions !== null && isset($target->statuses()[$decisions['statusid']])) {
+        // The choices were made for this status.
+        $statusid = $decisions['statusid'];
+    }
+    $page = new review_page($target, $run, $statusid, $decisions);
     echo $OUTPUT->render_from_template('local_attendancezoomimport/review', $page->export_for_template($OUTPUT));
 }
 

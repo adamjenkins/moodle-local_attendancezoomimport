@@ -14,9 +14,9 @@
 // along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
 
 /**
- * Review screen enhancements: filter by match result, searchable learner choice.
+ * Review screen enhancements: filter by match result, sortable columns, searchable learner choice.
  *
- * Without JavaScript every section is shown and the learner choices are plain selects.
+ * Without JavaScript every section is shown, the tables keep their order and the learner choices are plain selects.
  *
  * @module     local_attendancezoomimport/review
  * @copyright  2026 Adam Jenkins <adam@wisecat.net>
@@ -49,6 +49,58 @@ const applyFilter = async(root, value) => {
 };
 
 /**
+ * What a row sorts by in one column: the cell's data-sort value, else its text.
+ *
+ * @param {HTMLTableRowElement} row
+ * @param {Number} column
+ * @returns {String}
+ */
+const sortValue = (row, column) => {
+    const cell = row.cells[column];
+    return (cell.dataset.sort ?? cell.textContent).trim();
+};
+
+/**
+ * Turns the headings marked data-sortable into buttons that sort the table.
+ *
+ * The rows are moved, not rebuilt or reloaded, so the choices already made in them stay.
+ *
+ * @param {HTMLTableElement} table
+ */
+const makeSortable = (table) => {
+    const headings = Array.from(table.querySelectorAll('thead th[data-sortable]'));
+    const collator = new Intl.Collator(document.documentElement.lang || undefined, {numeric: true});
+    headings.forEach((heading) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn btn-link p-0 fw-bold text-start';
+        button.textContent = heading.textContent.trim();
+        const arrow = document.createElement('span');
+        arrow.setAttribute('aria-hidden', 'true');
+        arrow.dataset.region = 'sortarrow';
+        heading.replaceChildren(button, arrow);
+
+        button.addEventListener('click', () => {
+            const descending = heading.getAttribute('aria-sort') === 'ascending';
+            headings.forEach((other) => {
+                other.removeAttribute('aria-sort');
+                other.querySelector('[data-region="sortarrow"]').textContent = '';
+            });
+            heading.setAttribute('aria-sort', descending ? 'descending' : 'ascending');
+            arrow.textContent = descending ? ' \u25BC' : ' \u25B2';
+
+            const column = heading.cellIndex;
+            const sign = descending ? -1 : 1;
+            const compare = heading.dataset.sortable === 'number'
+                ? (a, b) => Number(sortValue(a, column)) - Number(sortValue(b, column))
+                : (a, b) => collator.compare(sortValue(a, column), sortValue(b, column));
+            const body = table.tBodies[0];
+            body.append(...Array.from(body.rows).sort((a, b) => sign * compare(a, b)));
+        });
+    });
+};
+
+/**
  * Initialise.
  */
 export const init = async() => {
@@ -60,6 +112,8 @@ export const init = async() => {
     if (filter) {
         filter.addEventListener('change', () => applyFilter(root, filter.value));
     }
+
+    root.querySelectorAll('table').forEach(makeSortable);
 
     const placeholder = await getString('searchlearner', 'local_attendancezoomimport');
     const noselection = await getString('ignorerow', 'local_attendancezoomimport');

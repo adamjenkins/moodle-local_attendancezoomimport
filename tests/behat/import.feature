@@ -98,6 +98,20 @@ Feature: Import a Zoom participant report into an Attendance session
     And I should see "Attendance updated for"
     And "//dt[normalize-space()='Learners marked']/following-sibling::dd[1][normalize-space()='4']" "xpath_element" should exist
 
+  @javascript @_file_upload
+  Scenario: Sorting the review screen keeps the choices already made
+    Given I am on the "Attendance1" "mod_attendance > View" page logged in as "host"
+    And I navigate to "Import Zoom attendance" in current page administration
+    And I upload "local/attendancezoomimport/tests/fixtures/zoom_synthetic.csv" file to "Zoom participant report (CSV)" filemanager
+    And I press "Read report"
+    And "Unknown Person" "table_row" should appear before "Kiri Tane" "table_row"
+    And I click on "Ana Smith (ana1@example.com)" "checkbox"
+    When I click on "Zoom name" "button" in the "[data-section='exceptions']" "css_element"
+    Then "Kiri Tane" "table_row" should appear before "Unknown Person" "table_row"
+    And the field "Ana Smith (ana1@example.com)" matches value "1"
+    And I press "Update attendance"
+    And "//dt[normalize-space()='Learners marked']/following-sibling::dd[1][normalize-space()='4']" "xpath_element" should exist
+
   Scenario: A learner cannot import
     Given I am on the "Attendance1" "mod_attendance > View" page logged in as "aroha"
     Then I should not see "Import Zoom attendance"

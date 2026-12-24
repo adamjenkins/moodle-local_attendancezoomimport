@@ -26,6 +26,7 @@ require(__DIR__ . '/../../config.php');
 
 use local_attendancezoomimport\form\alias_form;
 use local_attendancezoomimport\local\alias_manager;
+use local_attendancezoomimport\output\table_helper;
 
 $id = required_param('id', PARAM_INT);
 $edit = optional_param('edit', 0, PARAM_INT);
@@ -124,16 +125,15 @@ if ($restricted) {
 if (!$records) {
     echo $OUTPUT->notification(get_string('noaliases', 'local_attendancezoomimport'), \core\output\notification::NOTIFY_INFO);
 } else {
-    $table = new html_table();
-    $table->caption = get_string('managealiases', 'local_attendancezoomimport');
-    $table->captionhide = true;
-    $table->head = [
-        get_string('zoomname', 'local_attendancezoomimport'),
-        get_string('learner', 'local_attendancezoomimport'),
-        get_string('rememberedby', 'local_attendancezoomimport'),
-        get_string('lastmodified'),
-        get_string('actions'),
-    ];
+    $table = table_helper::sortable_table('local_attendancezoomimport_aliases', 'a', $url, [
+        'zoomname' => get_string('zoomname', 'local_attendancezoomimport'),
+        'learner' => get_string('learner', 'local_attendancezoomimport'),
+        'rememberedby' => get_string('rememberedby', 'local_attendancezoomimport'),
+        'modified' => get_string('lastmodified'),
+        'actions' => get_string('actions'),
+    ], ['actions'], 'zoomname');
+    $table->set_caption(get_string('managealiases', 'local_attendancezoomimport'), ['class' => 'visually-hidden']);
+    $rows = [];
     foreach ($records as $record) {
         $user = user_picture::unalias($record, null, 'userid', 'u_');
         $creator = user_picture::unalias($record, null, 'creatorid', 'c_');
@@ -150,15 +150,23 @@ if (!$records) {
         );
         $button->add_confirm_action(get_string('confirmdeletealias', 'local_attendancezoomimport', s($record->alias)));
         $deletebutton = $OUTPUT->render($button);
-        $table->data[] = [
-            s($record->alias),
-            s(fullname($user)),
-            empty($record->creatorid) ? '' : s(fullname($creator)),
-            userdate((int)$record->timemodified, get_string('strftimedatetimeshort', 'langconfig')),
-            html_writer::div($editlink . ' ' . $deletebutton, 'd-flex flex-wrap gap-2'),
+        $rows[] = [
+            'sort' => [
+                'zoomname' => $record->alias,
+                'learner' => $user->lastname . ' ' . $user->firstname,
+                'rememberedby' => empty($record->creatorid) ? '' : $creator->lastname . ' ' . $creator->firstname,
+                'modified' => (int)$record->timemodified,
+            ],
+            'cells' => [
+                s($record->alias),
+                s(fullname($user)),
+                empty($record->creatorid) ? '' : s(fullname($creator)),
+                userdate((int)$record->timemodified, get_string('strftimedatetimeshort', 'langconfig')),
+                html_writer::div($editlink . ' ' . $deletebutton, 'd-flex flex-wrap gap-2'),
+            ],
         ];
     }
-    echo html_writer::table($table);
+    table_helper::output($table, $rows);
 }
 
 echo $OUTPUT->heading(get_string('ignoredheading', 'local_attendancezoomimport'), 3);
@@ -167,30 +175,34 @@ $ignored = $DB->get_records(alias_manager::IGNORE_TABLE, ['courseid' => $course-
 if (!$ignored) {
     echo $OUTPUT->notification(get_string('noignored', 'local_attendancezoomimport'), \core\output\notification::NOTIFY_INFO);
 } else {
-    $table = new html_table();
-    $table->caption = get_string('ignoredheading', 'local_attendancezoomimport');
-    $table->captionhide = true;
-    $table->head = [
-        get_string('ignoredvalue', 'local_attendancezoomimport'),
-        get_string('ignoredkind', 'local_attendancezoomimport'),
-        get_string('lastmodified'),
-        get_string('actions'),
-    ];
+    $table = table_helper::sortable_table('local_attendancezoomimport_ignored', 'i', $url, [
+        'value' => get_string('ignoredvalue', 'local_attendancezoomimport'),
+        'kind' => get_string('ignoredkind', 'local_attendancezoomimport'),
+        'modified' => get_string('lastmodified'),
+        'actions' => get_string('actions'),
+    ], ['actions'], 'kind');
+    $table->set_caption(get_string('ignoredheading', 'local_attendancezoomimport'), ['class' => 'visually-hidden']);
+    $rows = [];
     foreach ($ignored as $record) {
+        $value = alias_manager::display_value($record, $context);
+        $kind = get_string('ignorekind:' . ($record->kind === 'email' ? 'email' : 'name'), 'local_attendancezoomimport');
         $button = new single_button(
             new moodle_url($url, ['unignore' => $record->id, 'sesskey' => sesskey()]),
-            get_string('removeignore', 'local_attendancezoomimport', $record->value),
+            get_string('removeignore', 'local_attendancezoomimport', $value),
             'post'
         );
-        $button->add_confirm_action(get_string('confirmremoveignore', 'local_attendancezoomimport', s($record->value)));
-        $table->data[] = [
-            s($record->value),
-            get_string('ignorekind:' . ($record->kind === 'email' ? 'email' : 'name'), 'local_attendancezoomimport'),
-            userdate((int)$record->timecreated, get_string('strftimedatetimeshort', 'langconfig')),
-            $OUTPUT->render($button),
+        $button->add_confirm_action(get_string('confirmremoveignore', 'local_attendancezoomimport', s($value)));
+        $rows[] = [
+            'sort' => ['value' => $value, 'kind' => $kind, 'modified' => (int)$record->timecreated],
+            'cells' => [
+                s($value),
+                $kind,
+                userdate((int)$record->timecreated, get_string('strftimedatetimeshort', 'langconfig')),
+                $OUTPUT->render($button),
+            ],
         ];
     }
-    echo html_writer::table($table);
+    table_helper::output($table, $rows);
 }
 
 echo $OUTPUT->single_button(

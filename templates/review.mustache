@@ -20,7 +20,7 @@
     Review screen of a Zoom report import: what will change, and the rows that need a decision.
 
     Classes required for JS:
-    * none (the filter is wired by data attributes)
+    * none (the filter and the column sorting are wired by data attributes)
 
     Example context (json):
     {
@@ -35,10 +35,11 @@
         "counts": [{"label": "Participant rows read", "value": 2}],
         "hasexceptions": true,
         "exceptions": [{"index": 1, "line": 6, "zoomname": "Mere R", "zoomemail": "", "hasemail": false,
-            "duration": "60", "hasduration": true, "reason": "Suggested match only", "unmatched": false,
+            "duration": "60", "hasduration": true, "durationraw": 60, "reason": "Suggested match only", "unmatched": false,
+            "remembered": false, "ignorechosen": false,
             "hascandidates": true,
-            "candidates": [{"index": 1, "userid": 3, "name": "Mere Rāwiri", "email": "", "current": "", "markable": true}],
-            "choices": [{"id": 3, "label": "Mere Rāwiri"}]}],
+            "candidates": [{"index": 1, "userid": 3, "name": "Mere Rāwiri", "email": "", "current": "", "markable": true, "picked": false}],
+            "choices": [{"id": 3, "label": "Mere Rāwiri", "chosen": false}]}],
         "hastomark": true,
         "tomark": [{"userid": 4, "name": "Hemi Walker", "email": "", "method": "Email address", "current": "Not recorded",
             "selected": true, "multiplerows": false, "durationflag": "", "unmarkablereason": "",
@@ -46,6 +47,7 @@
             "duration": "120", "hasduration": true}]}],
         "haspreserve": false, "preserve": [], "hasalready": false, "already": [], "hasunmarkable": false, "unmarkable": [],
         "hasnotlearners": false, "notlearners": [], "hasignored": false, "ignored": [],
+        "markabsent": false, "dateconfirmed": false,
         "hasabsentstatuses": true, "hasabsentdefault": true, "absentstatuses": [{"id": 8, "label": "Absent (A)", "selected": true}],
         "hasremaining": true, "remainingcount": 1, "remaining": [{"name": "Aroha Smith", "note": "", "hasnote": false}], "hasnotinreport": true, "notinreport": [{"name": "Aroha Smith"}],
         "snapshot": "3_0,4_0"
@@ -131,40 +133,40 @@
             <table class="table table-sm generaltable">
                 <caption class="visually-hidden">{{#str}} section:exceptions, local_attendancezoomimport {{/str}}</caption>
                 <thead><tr>
-                    <th scope="col">{{#str}} zoomname, local_attendancezoomimport {{/str}}</th>
-                    <th scope="col">{{#str}} email {{/str}}</th>
-                    <th scope="col">{{#str}} durationminutes, local_attendancezoomimport {{/str}}</th>
-                    <th scope="col">{{#str}} matchresult, local_attendancezoomimport {{/str}}</th>
+                    <th scope="col" data-sortable="text">{{#str}} zoomname, local_attendancezoomimport {{/str}}</th>
+                    <th scope="col" data-sortable="text">{{#str}} email {{/str}}</th>
+                    <th scope="col" data-sortable="number">{{#str}} durationminutes, local_attendancezoomimport {{/str}}</th>
+                    <th scope="col" data-sortable="text">{{#str}} matchresult, local_attendancezoomimport {{/str}}</th>
                     <th scope="col">{{#str}} decision, local_attendancezoomimport {{/str}}</th>
                 </tr></thead>
                 <tbody>
                 {{#exceptions}}
                 <tr>
-                    <th scope="row" class="fw-normal">{{zoomname}}<br><small class="text-muted">{{#str}} csvline, local_attendancezoomimport, {{line}} {{/str}}</small></th>
-                    <td>{{#hasemail}}{{zoomemail}}{{/hasemail}}{{^hasemail}}<span class="text-muted">{{#str}} notavailable, local_attendancezoomimport {{/str}}</span>{{/hasemail}}</td>
-                    <td>{{#hasduration}}{{duration}}{{/hasduration}}{{^hasduration}}<span class="text-muted">{{#str}} notavailable, local_attendancezoomimport {{/str}}</span>{{/hasduration}}</td>
+                    <th scope="row" class="fw-normal" data-sort="{{zoomname}}">{{zoomname}}<br><small class="text-muted">{{#str}} csvline, local_attendancezoomimport, {{line}} {{/str}}</small></th>
+                    <td data-sort="{{zoomemail}}">{{#hasemail}}{{zoomemail}}{{/hasemail}}{{^hasemail}}<span class="text-muted">{{#str}} notavailable, local_attendancezoomimport {{/str}}</span>{{/hasemail}}</td>
+                    <td data-sort="{{durationraw}}">{{#hasduration}}{{duration}}{{/hasduration}}{{^hasduration}}<span class="text-muted">{{#str}} notavailable, local_attendancezoomimport {{/str}}</span>{{/hasduration}}</td>
                     <td>{{reason}}</td>
                     <td>
                         <fieldset>
                             <legend class="visually-hidden">{{#str}} decisionfor, local_attendancezoomimport, {{zoomname}} {{/str}}</legend>
                             {{#candidates}}
                             <div class="form-check">
-                                <input class="form-check-input" type="checkbox" name="pick[]" value="{{index}}_{{userid}}" id="local_attendancezoomimport-pick-{{index}}-{{userid}}" {{^markable}}disabled{{/markable}}>
+                                <input class="form-check-input" type="checkbox" name="pick[]" value="{{index}}_{{userid}}" id="local_attendancezoomimport-pick-{{index}}-{{userid}}" {{#picked}}checked{{/picked}} {{^markable}}disabled{{/markable}}>
                                 <label class="form-check-label" for="local_attendancezoomimport-pick-{{index}}-{{userid}}">{{name}}{{#email}} ({{email}}){{/email}}{{#current}} - {{#str}} currently, local_attendancezoomimport, {{current}} {{/str}}{{/current}}{{^markable}} - {{unmarkablereason}}{{/markable}}</label>
                             </div>
                             {{/candidates}}
                             <label for="local_attendancezoomimport-other-{{index}}" class="form-label mt-1 mb-0">{{#hascandidates}}{{#str}} someoneelse, local_attendancezoomimport {{/str}}{{/hascandidates}}{{^hascandidates}}{{#str}} chooselearner, local_attendancezoomimport {{/str}}{{/hascandidates}}</label>
                             <select name="other[{{index}}]" id="local_attendancezoomimport-other-{{index}}" class="form-select" data-learner-select="1">
                                 <option value="0">{{#str}} ignorerow, local_attendancezoomimport {{/str}}</option>
-                                {{#choices}}<option value="{{id}}">{{label}}</option>{{/choices}}
+                                {{#choices}}<option value="{{id}}" {{#chosen}}selected{{/chosen}}>{{label}}</option>{{/choices}}
                             </select>
                             <div class="form-check mt-1">
-                                <input class="form-check-input" type="checkbox" name="remember[]" value="{{index}}" id="local_attendancezoomimport-remember-{{index}}">
+                                <input class="form-check-input" type="checkbox" name="remember[]" value="{{index}}" id="local_attendancezoomimport-remember-{{index}}" {{#remembered}}checked{{/remembered}}>
                                 <label class="form-check-label" for="local_attendancezoomimport-remember-{{index}}">{{#str}} rememberthismatch, local_attendancezoomimport {{/str}}</label>
                             </div>
                             {{#unmatched}}
                             <div class="form-check">
-                                <input class="form-check-input" type="checkbox" name="ignore[]" value="{{index}}" id="local_attendancezoomimport-ignore-{{index}}">
+                                <input class="form-check-input" type="checkbox" name="ignore[]" value="{{index}}" id="local_attendancezoomimport-ignore-{{index}}" {{#ignorechosen}}checked{{/ignorechosen}}>
                                 <label class="form-check-label" for="local_attendancezoomimport-ignore-{{index}}">{{#hasemail}}{{#str}} alwaysignoreemail, local_attendancezoomimport, {{zoomemail}} {{/str}}{{/hasemail}}{{^hasemail}}{{#str}} alwaysignorename, local_attendancezoomimport, {{zoomname}} {{/str}}{{/hasemail}}</label>
                             </div>
                             {{/unmatched}}
@@ -186,10 +188,10 @@
                 <caption class="visually-hidden">{{#str}} section:tomark, local_attendancezoomimport, {{statuslabel}} {{/str}}</caption>
                 <thead><tr>
                     <th scope="col">{{#str}} mark, local_attendancezoomimport {{/str}}</th>
-                    <th scope="col">{{#str}} learner, local_attendancezoomimport {{/str}}</th>
-                    <th scope="col">{{#str}} zoomrecords, local_attendancezoomimport {{/str}}</th>
-                    <th scope="col">{{#str}} matchmethod, local_attendancezoomimport {{/str}}</th>
-                    <th scope="col">{{#str}} currentstatus, local_attendancezoomimport {{/str}}</th>
+                    <th scope="col" data-sortable="text">{{#str}} learner, local_attendancezoomimport {{/str}}</th>
+                    <th scope="col" data-sortable="text">{{#str}} zoomrecords, local_attendancezoomimport {{/str}}</th>
+                    <th scope="col" data-sortable="text">{{#str}} matchmethod, local_attendancezoomimport {{/str}}</th>
+                    <th scope="col" data-sortable="text">{{#str}} currentstatus, local_attendancezoomimport {{/str}}</th>
                 </tr></thead>
                 <tbody>
                 {{#tomark}}
@@ -198,8 +200,8 @@
                         <input class="form-check-input ms-0" type="checkbox" name="approve[]" value="{{userid}}" id="local_attendancezoomimport-approve-{{userid}}" {{#selected}}checked{{/selected}}>
                         <label class="visually-hidden" for="local_attendancezoomimport-approve-{{userid}}">{{#str}} markuser, local_attendancezoomimport, {{name}} {{/str}}</label>
                     </td>
-                    <th scope="row" class="fw-normal">{{name}}{{#email}}<br><small>{{email}}</small>{{/email}}{{#durationflag}}<br><strong>{{#str}} flagged, local_attendancezoomimport {{/str}}</strong> {{durationflag}}{{/durationflag}}</th>
-                    <td>{{> local_attendancezoomimport/zoomrows }}</td>
+                    <th scope="row" class="fw-normal" data-sort="{{name}}">{{name}}{{#email}}<br><small>{{email}}</small>{{/email}}{{#durationflag}}<br><strong>{{#str}} flagged, local_attendancezoomimport {{/str}}</strong> {{durationflag}}{{/durationflag}}</th>
+                    <td data-sort="{{#rows}}{{zoomname}} {{/rows}}">{{> local_attendancezoomimport/zoomrows }}</td>
                     <td>{{method}}</td>
                     <td>{{current}}</td>
                 </tr>
@@ -218,21 +220,21 @@
             <table class="table table-sm generaltable">
                 <caption class="visually-hidden">{{#str}} section:preserve, local_attendancezoomimport {{/str}}</caption>
                 <thead><tr>
-                    <th scope="col">{{#str}} learner, local_attendancezoomimport {{/str}}</th>
-                    <th scope="col">{{#str}} zoomrecords, local_attendancezoomimport {{/str}}</th>
-                    <th scope="col">{{#str}} currentstatus, local_attendancezoomimport {{/str}}</th>
+                    <th scope="col" data-sortable="text">{{#str}} learner, local_attendancezoomimport {{/str}}</th>
+                    <th scope="col" data-sortable="text">{{#str}} zoomrecords, local_attendancezoomimport {{/str}}</th>
+                    <th scope="col" data-sortable="text">{{#str}} currentstatus, local_attendancezoomimport {{/str}}</th>
                     <th scope="col">{{#str}} proposedaction, local_attendancezoomimport {{/str}}</th>
                 </tr></thead>
                 <tbody>
                 {{#preserve}}
                 <tr>
-                    <th scope="row" class="fw-normal">{{name}}{{#email}}<br><small>{{email}}</small>{{/email}}</th>
-                    <td>{{> local_attendancezoomimport/zoomrows }}</td>
+                    <th scope="row" class="fw-normal" data-sort="{{name}}">{{name}}{{#email}}<br><small>{{email}}</small>{{/email}}</th>
+                    <td data-sort="{{#rows}}{{zoomname}} {{/rows}}">{{> local_attendancezoomimport/zoomrows }}</td>
                     <td>{{current}}</td>
                     <td>
                         {{#canoverride}}
                         <div class="form-check">
-                            <input class="form-check-input" type="checkbox" name="override[]" value="{{userid}}" id="local_attendancezoomimport-override-{{userid}}">
+                            <input class="form-check-input" type="checkbox" name="override[]" value="{{userid}}" id="local_attendancezoomimport-override-{{userid}}" {{#overridden}}checked{{/overridden}}>
                             <label class="form-check-label" for="local_attendancezoomimport-override-{{userid}}">{{#str}} overrideto, local_attendancezoomimport, {"from": {{#quote}}{{current}}{{/quote}}, "to": {{#quote}}{{statuslabel}}{{/quote}}} {{/str}}</label>
                         </div>
                         {{/canoverride}}
@@ -288,7 +290,7 @@
         <fieldset class="border rounded p-3 mb-3">
             <legend class="fs-5 w-auto px-1">{{#str}} remainingheading, local_attendancezoomimport {{/str}}</legend>
             <div class="form-check">
-                <input class="form-check-input" type="checkbox" name="markabsent" value="1" id="local_attendancezoomimport-markabsent">
+                <input class="form-check-input" type="checkbox" name="markabsent" value="1" id="local_attendancezoomimport-markabsent" {{#markabsent}}checked{{/markabsent}}>
                 <label class="form-check-label" for="local_attendancezoomimport-markabsent">{{#str}} markremaining, local_attendancezoomimport {{/str}}</label>
             </div>
             <div class="mt-2">
@@ -313,7 +315,7 @@
         <div class="alert alert-warning">
             <p>{{datemessage}}</p>
             <div class="form-check">
-                <input class="form-check-input" type="checkbox" name="dateconfirmed" value="1" id="local_attendancezoomimport-dateconfirmed" required>
+                <input class="form-check-input" type="checkbox" name="dateconfirmed" value="1" id="local_attendancezoomimport-dateconfirmed" {{#dateconfirmed}}checked{{/dateconfirmed}} required>
                 <label class="form-check-label" for="local_attendancezoomimport-dateconfirmed">{{#str}} dateconfirm, local_attendancezoomimport {{/str}}</label>
             </div>
         </div>
